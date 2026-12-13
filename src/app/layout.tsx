@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { CscProvider } from '@/components/csc-provider';
 import { AppShell } from '@/components/app-shell';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 
 export const metadata: Metadata = {
   title: 'CSC Organization System | Computer Science Clique',
@@ -23,6 +24,7 @@ export default function RootLayout({
             <AppShell>{children}</AppShell>
           </Suspense>
         </CscProvider>
+        <SpeedInsights />
       </body>
     </html>
   );
