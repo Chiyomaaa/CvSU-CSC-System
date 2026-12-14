@@ -1,0 +1,151 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Eye, EyeOff, LogOut } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
+import { useCsc } from '@/components/csc-provider';
+
+export default function AccountPage() {
+  const router = useRouter();
+  const { currentUser, currentAssignment, currentProfile } = useCsc();
+  const [emails, setEmails] = useState<{ email: string; kind: string }[]>([]);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const supabase = createClient();
+    if (!supabase || !currentUser.id) return;
+    supabase
+      .from('user_emails')
+      .select('email, kind')
+      .eq('user_id', currentUser.id)
+      .then(({ data }) => {
+        if (data) setEmails(data as { email: string; kind: string }[]);
+      });
+  }, [currentUser.id]);
+
+  const handlePasswordChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMsg(null);
+    if (password.length < 12) {
+      setMsg('Password must be at least 12 characters.');
+      return;
+    }
+    if (password !== confirm) {
+      setMsg('Passwords do not match.');
+      return;
+    }
+    const supabase = createClient();
+    if (!supabase) return;
+    setLoading(true);
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) {
+      setMsg(error.message);
+      setLoading(false);
+      return;
+    }
+    await supabase
+      .from('users')
+      .update({ must_change_password: false })
+      .eq('id', currentUser.id);
+    await supabase.auth.signOut({ scope: 'others' });
+    setPassword('');
+    setConfirm('');
+    setMsg('Password updated and other sessions signed out.');
+    setLoading(false);
+  };
+
+  const handleLogout = async () => {
+    const supabase = createClient();
+    if (supabase) await supabase.auth.signOut();
+    router.push('/login');
+    router.refresh();
+  };
+
+  return (
+    <div className="space-y-6 max-w-2xl">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">My Account</h1>
+          <p className="text-sm text-slate-500">Profile, linked emails, and password settings.</p>
+        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          <LogOut className="h-3.5 w-3.5" /> Sign Out
+        </button>
+      </div>
+
+      <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-2 text-sm">
+        <p><span className="font-semibold">Name:</span> {currentUser.first_name} {currentUser.last_name}</p>
+        <p><span className="font-semibold">Student No.:</span> <span className="font-mono">{currentUser.student_number}</span></p>
+        <p>
+          <span className="font-semibold">Active Role:</span>{' '}
+          <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs">
+            {(currentAssignment as { position?: string } | undefined)?.position ?? currentProfile}
+          </span>
+        </p>
+        <div>
+          <p className="font-semibold mb-1">Linked Emails (Read-Only):</p>
+          <ul className="list-disc pl-5 text-xs text-slate-600 space-y-0.5">
+            {emails.map((e) => (
+              <li key={e.email}>
+                {e.email} ({e.kind})
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      <form onSubmit={handlePasswordChange} className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+        <h2 className="font-semibold text-slate-900">Change Password</h2>
+        {msg && (
+          <div className="rounded border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+            {msg}
+          </div>
+        )}
+        <div className="relative">
+          <input
+            type={showPassword ? 'text' : 'password'}
+            required
+            minLength={12}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="New password (min 12 chars)"
+            className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-black pr-10"
+          />
+          <button
+            type="button"
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            onClick={() => setShowPassword((p) => !p)}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500"
+          >
+            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
+        <input
+          type={showPassword ? 'text' : 'password'}
+          required
+          minLength={12}
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          placeholder="Confirm new password"
+          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-black"
+        />
+        <button
+          type="submit"
+          disabled={loading}
+          className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+        >
+          Update Password
+        </button>
+      </form>
+    </div>
+  );
+}

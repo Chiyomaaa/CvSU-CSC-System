@@ -8,6 +8,10 @@ export const metadata: Metadata = {
   title: 'CSC Organization System | Computer Science Clique',
   description:
     'Internal operations engine for execution tracking, governance logbooks, asset custody, and financial auditing.',
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default function RootLayout({

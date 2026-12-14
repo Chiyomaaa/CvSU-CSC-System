@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import {
+  Bell,
   BookOpen,
   Calendar,
   CheckSquare,
@@ -14,11 +15,13 @@ import {
   History,
   LayoutDashboard,
   Lock,
+  Menu,
   Package,
   Search,
   Settings,
   ShieldAlert,
   Users,
+  X,
 } from 'lucide-react';
 import { useCsc } from './csc-provider';
 
@@ -34,9 +37,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     currentAssignment,
     currentProfile,
     committees,
+    tasks,
+    runningPapers,
+    wikiPages,
+    notifications,
+    markNotificationRead,
+    markAllNotificationsRead,
   } = useCsc();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   if (
     pathname.startsWith('/login') ||
@@ -66,12 +77,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }`;
   };
 
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const q = searchQuery.trim().toLowerCase();
+  const searchResults = q
+    ? [
+        ...tasks
+          .filter((t) => t.title.toLowerCase().includes(q))
+          .slice(0, 4)
+          .map((t) => {
+            const com = committees.find((c) => c.id === t.committee_id);
+            return { label: t.title, kind: 'Task', href: `/committees/${com?.slug ?? 'media-event'}` };
+          }),
+        ...runningPapers
+          .filter((p) => p.title.toLowerCase().includes(q) || p.control_number.toLowerCase().includes(q))
+          .slice(0, 4)
+          .map((p) => ({ label: `${p.control_number} — ${p.title}`, kind: 'Paper', href: '/secretariat/papers' })),
+        ...wikiPages
+          .filter((w) => w.title.toLowerCase().includes(q))
+          .slice(0, 3)
+          .map((w) => ({ label: w.title, kind: 'Wiki', href: '/wiki' })),
+      ]
+    : [];
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-4 py-2.5 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Toggle navigation"
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+              className="lg:hidden rounded-md border border-slate-200 p-1.5 text-slate-700 hover:bg-slate-100"
+            >
+              {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
             <Link href="/dashboard" className="flex items-center gap-2 font-bold text-slate-900 tracking-tight">
               <span className="inline-flex h-7 w-7 items-center justify-center rounded bg-slate-900 text-xs font-mono text-white">
                 CSC
@@ -114,9 +155,85 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Quick search (Ctrl+K)"
-                className="w-56 rounded-md border border-slate-300 bg-slate-50 pl-8 pr-3 py-1 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
+                placeholder="Search tasks, papers, wiki..."
+                className="w-60 rounded-md border border-slate-300 bg-slate-50 pl-8 pr-3 py-1 text-xs text-black focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
               />
+              {searchResults.length > 0 && (
+                <div className="absolute left-0 mt-1 w-72 rounded-md border border-slate-200 bg-white shadow-lg z-40 divide-y divide-slate-100">
+                  {searchResults.map((r, i) => (
+                    <Link
+                      key={i}
+                      href={r.href}
+                      onClick={() => setSearchQuery('')}
+                      className="flex items-center justify-between px-3 py-2 text-xs hover:bg-slate-50"
+                    >
+                      <span className="truncate font-medium text-slate-900 pr-2">{r.label}</span>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 shrink-0">
+                        {r.kind}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Notification Bell */}
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="Notifications"
+                onClick={() => setNotifOpen((prev) => !prev)}
+                className="relative rounded-md border border-slate-200 bg-slate-50 p-1.5 text-slate-700 hover:bg-slate-100"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+              {notifOpen && (
+                <div className="absolute right-0 mt-1 w-80 rounded-md border border-slate-200 bg-white shadow-lg z-40">
+                  <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
+                    <span className="text-xs font-semibold text-slate-900">Notifications</span>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => markAllNotificationsRead()}
+                        className="text-[11px] font-medium text-blue-600 hover:underline"
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                    {notifications.length === 0 ? (
+                      <p className="p-3 text-xs text-slate-500">No notifications yet.</p>
+                    ) : (
+                      notifications.map((n) => (
+                        <div
+                          key={n.id}
+                          className={`p-3 text-xs space-y-1 ${n.is_read ? 'bg-white' : 'bg-amber-50/60'}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-slate-900">{n.title}</span>
+                            {!n.is_read && (
+                              <button
+                                type="button"
+                                onClick={() => markNotificationRead(n.id)}
+                                className="text-[10px] text-blue-600 hover:underline"
+                              >
+                                Mark read
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-slate-600">{n.body}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Authenticated User & Sign Out */}
@@ -141,7 +258,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex flex-1">
         {/* Sidebar */}
-        <aside className="w-64 shrink-0 border-r border-slate-200 bg-white p-4 space-y-6 print:hidden hidden lg:block">
+        <aside
+          className={`w-64 shrink-0 border-r border-slate-200 bg-white p-4 space-y-6 print:hidden ${
+            mobileNavOpen ? 'block fixed inset-y-12 left-0 z-30 overflow-y-auto shadow-xl' : 'hidden lg:block'
+          }`}
+        >
           {/* EXECUTION ZONE */}
           <div>
             <p className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -217,6 +338,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <nav className="space-y-1">
               <Link href="/wiki" className={navLinkClass('/wiki')}>
                 <BookOpen className="h-4 w-4" /> Org Notes & Wiki
+              </Link>
+              <Link href="/account" className={navLinkClass('/account')}>
+                <Users className="h-4 w-4" /> My Account
+              </Link>
+              <Link href="/help" className={navLinkClass('/help')}>
+                <BookOpen className="h-4 w-4" /> Help & Workflows
+              </Link>
+              <Link href="/privacy" className={navLinkClass('/privacy')}>
+                <ShieldAlert className="h-4 w-4" /> Privacy Notice
               </Link>
               <Link href="/admin/terms" className={navLinkClass('/admin/terms')}>
                 <Settings className="h-4 w-4" /> Term Administration

@@ -1,14 +1,42 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Calendar, CheckCircle2, FileCheck2, MapPin, ShieldAlert } from 'lucide-react';
+import { Calendar, CheckCircle2, FileCheck2, MapPin, Plus, ShieldAlert, XCircle } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
 
 export default function EventsPage() {
-  const { activeTerm, events, runningPapers, attendance, isReadOnly, scheduleEvent } = useCsc();
+  const {
+    activeTerm,
+    events,
+    runningPapers,
+    attendance,
+    currentProfile,
+    isReadOnly,
+    addEvent,
+    scheduleEvent,
+    cancelEvent,
+  } = useCsc();
   const [gateError, setGateError] = useState<string | null>(null);
+  const [title, setTitle] = useState('');
+  const [eventDate, setEventDate] = useState('');
+  const [location, setLocation] = useState('');
 
   const termEvents = events.filter((e) => e.academic_term_id === activeTerm.id);
+  const canCreate = !isReadOnly && (currentProfile === 'EXEC_BOARD' || currentProfile === 'COMMITTEE_LEAD');
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !eventDate || !location.trim()) return;
+    setGateError(null);
+    const res = await addEvent(title, eventDate, location);
+    if (!res.ok) {
+      setGateError(res.error ?? 'Could not create event.');
+    } else {
+      setTitle('');
+      setEventDate('');
+      setLocation('');
+    }
+  };
 
   const handleSchedule = async (eventId: string) => {
     const res = await scheduleEvent(eventId);
@@ -28,11 +56,45 @@ export default function EventsPage() {
         </p>
       </div>
 
+      {canCreate && (
+        <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-4 gap-2 rounded-lg border border-slate-200 bg-white p-3">
+          <input
+            type="text"
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Event title..."
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-black"
+          />
+          <input
+            type="datetime-local"
+            required
+            value={eventDate}
+            onChange={(e) => setEventDate(e.target.value)}
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-black"
+          />
+          <input
+            type="text"
+            required
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+            placeholder="Location..."
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-black"
+          />
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            <Plus className="h-3.5 w-3.5" /> Create Draft Event
+          </button>
+        </form>
+      )}
+
       {gateError && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800 flex items-start gap-2.5">
           <ShieldAlert className="h-5 w-5 shrink-0 text-red-600 mt-0.5" />
           <div>
-            <p className="font-semibold">Event Dependency Gate Blocked</p>
+            <p className="font-semibold">Action Blocked</p>
             <p>{gateError}</p>
           </div>
         </div>
@@ -65,6 +127,8 @@ export default function EventsPage() {
                   className={`rounded px-2 py-0.5 font-mono text-xs font-semibold ${
                     evt.status === 'SCHEDULED'
                       ? 'bg-emerald-100 text-emerald-800'
+                      : evt.status === 'CANCELLED'
+                      ? 'bg-red-100 text-red-800'
                       : 'bg-slate-200 text-slate-700'
                   }`}
                 >
@@ -87,14 +151,23 @@ export default function EventsPage() {
                 </p>
               </div>
 
-              {evt.status === 'DRAFT' && !isReadOnly && (
-                <button
-                  type="button"
-                  onClick={() => handleSchedule(evt.id)}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Transition to SCHEDULED
-                </button>
+              {evt.status === 'DRAFT' && canCreate && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleSchedule(evt.id)}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Transition to SCHEDULED
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => cancelEvent(evt.id)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                  >
+                    <XCircle className="h-3.5 w-3.5" /> Cancel
+                  </button>
+                </div>
               )}
             </div>
           );

@@ -12,6 +12,7 @@ import {
   EventAttendance,
   FinanceLedgerEntry,
   MeetingMinute,
+  NotificationItem,
   OrgAsset,
   OrgEvent,
   PermissionProfile,
@@ -47,9 +48,23 @@ interface CscContextValue {
   orgAssets: OrgAsset[];
   custodyLogs: AssetCustodyLog[];
   auditLogs: AuditLogEntry[];
-  updateTaskStatus: (taskId: string, status: TaskStatus, proofUrl?: string) => Promise<void>;
-  addTask: (task: Omit<Task, 'id' | 'verified_by_user_id' | 'verified_at'>) => Promise<void>;
-  verifyDeliverable: (deliverableId: string, finalArtifactUrl: string) => Promise<void>;
+  notifications: NotificationItem[];
+  wikiPages: { id: string; slug: string; title: string }[];
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  addObjective: (title: string, description: string) => Promise<{ ok: boolean; error?: string }>;
+  addDeliverable: (
+    objectiveId: string,
+    committeeId: string,
+    title: string,
+    description: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  cancelDeliverable: (deliverableId: string) => Promise<{ ok: boolean; error?: string }>;
+  addEvent: (title: string, eventDate: string, location: string) => Promise<{ ok: boolean; error?: string }>;
+  cancelEvent: (eventId: string) => Promise<{ ok: boolean; error?: string }>;
+  updateTaskStatus: (taskId: string, status: TaskStatus, proofUrl?: string) => Promise<{ ok: boolean; error?: string }>;
+  addTask: (task: Omit<Task, 'id' | 'verified_by_user_id' | 'verified_at'>) => Promise<{ ok: boolean; error?: string }>;
+  verifyDeliverable: (deliverableId: string, finalArtifactUrl: string) => Promise<{ ok: boolean; error?: string }>;
   addFinanceEntry: (
     entry: Omit<
       FinanceLedgerEntry,
@@ -111,6 +126,8 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
   const [orgAssets, setOrgAssets] = useState<OrgAsset[]>([]);
   const [custodyLogs, setCustodyLogs] = useState<AssetCustodyLog[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [wikiPages, setWikiPages] = useState<{ id: string; slug: string; title: string }[]>([]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -131,6 +148,8 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
     setOrgAssets(data.orgAssets);
     setCustodyLogs(data.custodyLogs);
     setAuditLogs(data.auditLogs);
+    setNotifications(data.notifications);
+    setWikiPages(data.wikiPages);
     setActiveTermId((prev) => {
       if (prev && data.terms.some((t) => t.id === prev)) return prev;
       return data.terms.find((t) => t.is_active)?.id ?? data.terms[0]?.id ?? '';
@@ -158,6 +177,8 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
       setOrgAssets(data.orgAssets);
       setCustodyLogs(data.custodyLogs);
       setAuditLogs(data.auditLogs);
+      setNotifications(data.notifications);
+      setWikiPages(data.wikiPages);
       setActiveTermId((prev) => {
         if (prev && data.terms.some((t) => t.id === prev)) return prev;
         return data.terms.find((t) => t.is_active)?.id ?? data.terms[0]?.id ?? '';
@@ -185,30 +206,146 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
     ? 'STEWARD'
     : currentAssignment?.profile ?? 'AFFAIRS_STAFF';
 
+  const markNotificationRead = async (id: string) => {
+    const supabase = createClient();
+    if (!supabase) return;
+    await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+    await refresh();
+  };
+
+  const markAllNotificationsRead = async () => {
+    const supabase = createClient();
+    if (!supabase || !currentUser.id) return;
+    await supabase
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('user_id', currentUser.id)
+      .eq('is_read', false);
+    await refresh();
+  };
+
+  const addObjective = async (title: string, description: string) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
+    const { error } = await supabase.from('term_objectives').insert({
+      academic_term_id: activeTerm.id,
+      title: title.trim(),
+      description: description.trim(),
+    });
+    if (error) return { ok: false, error: error.message };
+    await refresh();
+    return { ok: true };
+  };
+
+  const addDeliverable = async (
+    objectiveId: string,
+    committeeId: string,
+    title: string,
+    description: string
+  ) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
+    const { error } = await supabase.from('deliverables').insert({
+      objective_id: objectiveId,
+      committee_id: committeeId,
+      title: title.trim(),
+      description: description.trim(),
+      status: 'DRAFT',
+    });
+    if (error) return { ok: false, error: error.message };
+    await refresh();
+    return { ok: true };
+  };
+
+  const cancelDeliverable = async (deliverableId: string) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
+    const { error } = await supabase
+      .from('deliverables')
+      .update({ status: 'CANCELLED' })
+      .eq('id', deliverableId);
+    if (error) return { ok: false, error: error.message };
+    await refresh();
+    return { ok: true };
+  };
+
+  const addEvent = async (title: string, eventDate: string, location: string) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
+    const { error } = await supabase.from('events').insert({
+      academic_term_id: activeTerm.id,
+      title: title.trim(),
+      event_date: new Date(eventDate).toISOString(),
+      location: location.trim(),
+      status: 'DRAFT',
+    });
+    if (error) return { ok: false, error: error.message };
+    await refresh();
+    return { ok: true };
+  };
+
+  const cancelEvent = async (eventId: string) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
+    const { error } = await supabase
+      .from('events')
+      .update({ status: 'CANCELLED' })
+      .eq('id', eventId);
+    if (error) return { ok: false, error: error.message };
+    await refresh();
+    return { ok: true };
+  };
+
   const updateTaskStatus = async (taskId: string, status: TaskStatus, proofUrl?: string) => {
     const supabase = createClient();
-    if (!supabase || isReadOnly) return;
+    if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
     const payload: Record<string, unknown> = { status };
     if (proofUrl !== undefined) payload.proof_attachment_url = proofUrl;
-    await supabase.from('tasks').update(payload).eq('id', taskId);
+    const { error } = await supabase.from('tasks').update(payload).eq('id', taskId);
+    if (error) return { ok: false, error: error.message };
+
+    const task = tasks.find((t) => t.id === taskId);
+    if (task?.assigned_to_user_id && status === 'VERIFIED') {
+      await supabase.from('notifications').insert({
+        user_id: task.assigned_to_user_id,
+        title: 'Task Verified',
+        body: `Your task "${task.title}" was verified.`,
+        href: '/dashboard',
+      });
+    }
     await refresh();
+    return { ok: true };
   };
 
   const addTask = async (task: Omit<Task, 'id' | 'verified_by_user_id' | 'verified_at'>) => {
     const supabase = createClient();
-    if (!supabase || isReadOnly) return;
-    await supabase.from('tasks').insert(task);
+    if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
+    const { error } = await supabase.from('tasks').insert(task);
+    if (error) return { ok: false, error: error.message };
+    if (task.assigned_to_user_id) {
+      await supabase.from('notifications').insert({
+        user_id: task.assigned_to_user_id,
+        title: 'New Task Assigned',
+        body: `You were assigned: "${task.title}"`,
+        href: '/dashboard',
+      });
+    }
     await refresh();
+    return { ok: true };
   };
 
   const verifyDeliverable = async (deliverableId: string, finalArtifactUrl: string) => {
     const supabase = createClient();
-    if (!supabase || isReadOnly || !finalArtifactUrl.trim()) return;
-    await supabase
+    if (!supabase || isReadOnly || !finalArtifactUrl.trim()) {
+      return { ok: false, error: 'Final artifact URL is required.' };
+    }
+    const { error } = await supabase
       .from('deliverables')
       .update({ status: 'VERIFIED', final_artifact_url: finalArtifactUrl.trim() })
       .eq('id', deliverableId);
+    if (error) return { ok: false, error: error.message };
     await refresh();
+    return { ok: true };
   };
 
   const addFinanceEntry: CscContextValue['addFinanceEntry'] = async (entry) => {
@@ -327,6 +464,15 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
         orgAssets,
         custodyLogs,
         auditLogs,
+        notifications,
+        wikiPages,
+        markNotificationRead,
+        markAllNotificationsRead,
+        addObjective,
+        addDeliverable,
+        cancelDeliverable,
+        addEvent,
+        cancelEvent,
         updateTaskStatus,
         addTask,
         verifyDeliverable,

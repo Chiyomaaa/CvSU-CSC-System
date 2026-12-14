@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useParams } from 'next/navigation';
-import { CheckCircle2, ExternalLink, Plus, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Plus, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
 import { TaskStatus } from '@/lib/types';
 
@@ -20,6 +20,7 @@ export default function CommitteeBoardPage() {
     tasks,
     deliverables,
     users,
+    currentUser,
     currentProfile,
     isReadOnly,
     updateTaskStatus,
@@ -29,7 +30,16 @@ export default function CommitteeBoardPage() {
   const committee = committees.find((c) => c.slug === params.slug);
   const [newTitle, setNewTitle] = useState('');
   const [newDeliverableId, setNewDeliverableId] = useState(deliverables[0]?.id ?? '');
+  const [newAssigneeId, setNewAssigneeId] = useState(users[0]?.id ?? '');
+  const [newDueDate, setNewDueDate] = useState('');
   const [proofInputs, setProofInputs] = useState<Record<string, string>>({});
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [todayStr] = useState(() => new Date().toISOString().slice(0, 10));
+  const [soonStr] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 3);
+    return d.toISOString().slice(0, 10);
+  });
 
   if (!committee) {
     return (
@@ -42,20 +52,34 @@ export default function CommitteeBoardPage() {
   const committeeTasks = tasks.filter((t) => t.committee_id === committee.id && t.status !== 'CANCELLED');
   const canVerify = currentProfile === 'EXEC_BOARD' || currentProfile === 'COMMITTEE_LEAD';
 
-  const handleCreateTask = (e: React.FormEvent) => {
+  const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || isReadOnly) return;
-    addTask({
+    setErrorMsg(null);
+    const res = await addTask({
       deliverable_id: newDeliverableId || deliverables[0]?.id,
       committee_id: committee.id,
       title: newTitle.trim(),
-      description: 'Created from committee board',
-      assigned_to_user_id: users[0]?.id ?? null,
+      description: '',
+      assigned_to_user_id: newAssigneeId || currentUser.id,
       proof_attachment_url: null,
       status: 'TODO',
-      due_date: null,
+      due_date: newDueDate || null,
     });
-    setNewTitle('');
+    if (!res.ok) {
+      setErrorMsg(res.error ?? 'Could not add task.');
+    } else {
+      setNewTitle('');
+      setNewDueDate('');
+    }
+  };
+
+  const handleTransition = async (taskId: string, status: TaskStatus, proofUrl?: string) => {
+    setErrorMsg(null);
+    const res = await updateTaskStatus(taskId, status, proofUrl);
+    if (!res.ok) {
+      setErrorMsg(res.error ?? 'Action blocked.');
+    }
   };
 
   return (
@@ -65,32 +89,62 @@ export default function CommitteeBoardPage() {
         <p className="text-sm text-slate-500">{committee.description}</p>
       </div>
 
+      {errorMsg && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 flex items-start gap-2">
+          <ShieldAlert className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
       {/* Add Task Form */}
-      <form onSubmit={handleCreateTask} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-3">
+      <form onSubmit={handleCreateTask} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 rounded-lg border border-slate-200 bg-white p-3">
         <input
           type="text"
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
           disabled={isReadOnly}
-          placeholder={`Add atomic task to ${committee.name}...`}
-          className="flex-1 min-w-56 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 disabled:bg-slate-100"
+          placeholder={`Add task to ${committee.name}...`}
+          className="lg:col-span-2 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-black focus:outline-none focus:ring-2 focus:ring-slate-900 disabled:bg-slate-100"
         />
         <select
           value={newDeliverableId}
           onChange={(e) => setNewDeliverableId(e.target.value)}
           disabled={isReadOnly}
-          className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs text-slate-700"
+          className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-black"
         >
-          {deliverables.map((d) => (
+          {deliverables.filter((d) => d.status !== 'CANCELLED').map((d) => (
             <option key={d.id} value={d.id}>
               {d.title}
             </option>
           ))}
         </select>
+        <div className="flex gap-2">
+          <select
+            value={newAssigneeId}
+            onChange={(e) => setNewAssigneeId(e.target.value)}
+            disabled={isReadOnly}
+            aria-label="Assignee"
+            className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-black"
+          >
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.first_name} {u.last_name}
+              </option>
+            ))}
+          </select>
+          <input
+            type="date"
+            value={newDueDate}
+            onChange={(e) => setNewDueDate(e.target.value)}
+            disabled={isReadOnly}
+            aria-label="Due date"
+            className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-black"
+          />
+        </div>
         <button
           type="submit"
           disabled={isReadOnly || !newTitle.trim()}
-          className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
         >
           <Plus className="h-3.5 w-3.5" /> Add Task
         </button>
@@ -113,13 +167,45 @@ export default function CommitteeBoardPage() {
                 {colTasks.map((task) => {
                   const assignee = users.find((u) => u.id === task.assigned_to_user_id);
                   const draftProof = proofInputs[task.id] ?? task.proof_attachment_url ?? '';
+                  const isOverdue = task.due_date && task.status !== 'VERIFIED' && task.due_date < todayStr;
+                  const isDueSoon =
+                    task.due_date && task.status !== 'VERIFIED' && !isOverdue && task.due_date <= soonStr;
+                  const isSelf = task.assigned_to_user_id === currentUser.id;
 
                   return (
                     <div key={task.id} className="rounded-md border border-slate-200 bg-white p-3 shadow-2xs space-y-2.5">
-                      <p className="text-sm font-semibold text-slate-900">{task.title}</p>
-                      <p className="text-xs text-slate-500">
-                        Assignee: {assignee ? `${assignee.first_name} ${assignee.last_name}` : 'Unassigned'}
-                      </p>
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-semibold text-slate-900">{task.title}</p>
+                        {!isReadOnly && task.status !== 'VERIFIED' && canVerify && (
+                          <button
+                            type="button"
+                            title="Cancel task"
+                            onClick={() => handleTransition(task.id, 'CANCELLED')}
+                            className="text-slate-400 hover:text-red-600"
+                          >
+                            <XCircle className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="text-xs text-slate-500 space-y-0.5">
+                        <p>Assignee: {assignee ? `${assignee.first_name} ${assignee.last_name}` : 'Unassigned'}</p>
+                        {task.due_date && (
+                          <p className="flex items-center gap-1.5">
+                            <span>Due: {task.due_date}</span>
+                            {isOverdue && (
+                              <span className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-red-700">
+                                OVERDUE
+                              </span>
+                            )}
+                            {isDueSoon && (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800">
+                                DUE SOON
+                              </span>
+                            )}
+                          </p>
+                        )}
+                      </div>
 
                       {task.proof_attachment_url && (
                         <a
@@ -137,7 +223,7 @@ export default function CommitteeBoardPage() {
                           {task.status === 'TODO' && (
                             <button
                               type="button"
-                              onClick={() => updateTaskStatus(task.id, 'IN_PROGRESS')}
+                              onClick={() => handleTransition(task.id, 'IN_PROGRESS')}
                               className="w-full rounded bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200"
                             >
                               Start Work
@@ -153,12 +239,12 @@ export default function CommitteeBoardPage() {
                                   setProofInputs((prev) => ({ ...prev, [task.id]: e.target.value }))
                                 }
                                 placeholder="https://drive.google.com/..."
-                                className="w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                                className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-black"
                               />
                               <button
                                 type="button"
                                 disabled={!draftProof.trim()}
-                                onClick={() => updateTaskStatus(task.id, 'FOR_REVIEW', draftProof.trim())}
+                                onClick={() => handleTransition(task.id, 'FOR_REVIEW', draftProof.trim())}
                                 className="w-full rounded bg-amber-600 px-2 py-1 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
                               >
                                 Submit Proof for Review
@@ -169,12 +255,16 @@ export default function CommitteeBoardPage() {
                           {task.status === 'FOR_REVIEW' && (
                             <button
                               type="button"
-                              disabled={!canVerify}
-                              onClick={() => updateTaskStatus(task.id, 'VERIFIED')}
+                              disabled={!canVerify || isSelf}
+                              onClick={() => handleTransition(task.id, 'VERIFIED')}
                               className="w-full inline-flex items-center justify-center gap-1 rounded bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                             >
                               <ShieldCheck className="h-3.5 w-3.5" />
-                              {canVerify ? 'Verify (100%)' : 'Lead/Exec Sign-off Required'}
+                              {isSelf
+                                ? 'Cannot verify own task'
+                                : canVerify
+                                ? 'Verify (100%)'
+                                : 'Lead/Exec Sign-off Required'}
                             </button>
                           )}
                         </div>

@@ -30,7 +30,17 @@ export type PositionType =
   | 'EXTERNAL_AFFAIRS_OFFICER'
   | 'FACULTY_ADVISER';
 
-export type DeliverableStatus = 'DRAFT' | 'IN_PROGRESS' | 'FOR_VERIFICATION' | 'VERIFIED';
+export type DeliverableStatus = 'DRAFT' | 'IN_PROGRESS' | 'FOR_VERIFICATION' | 'VERIFIED' | 'CANCELLED';
+
+export interface NotificationItem {
+  id: string;
+  user_id: string;
+  title: string;
+  body: string;
+  href: string | null;
+  is_read: boolean;
+  created_at: string;
+}
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'FOR_REVIEW' | 'VERIFIED' | 'CANCELLED';
 export type MeetingType = 'REGULAR' | 'SPECIAL' | 'EXECOM' | 'GENERAL_ASSEMBLY';
 export type MinuteStatus = 'DRAFT' | 'LOCKED';

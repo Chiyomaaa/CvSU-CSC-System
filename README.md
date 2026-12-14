@@ -23,7 +23,10 @@ Internal operations engine for the Computer Science Clique (CSC) built with **Ne
      6. `supabase/migrations/20261214095800_login_failures.sql`
      7. `supabase/migrations/20261214100500_harden_users_update_and_audit.sql`
      8. `supabase/migrations/20261214101000_users_column_level_update.sql`
-     9. `supabase/seed.sql`
+     9. `supabase/migrations/20261214174000_notifications.sql`
+     10. `supabase/migrations/20261214175500_privacy_acknowledgements.sql`
+     11. `supabase/migrations/20261214180500_org_settings_and_member_policies.sql`
+     12. `supabase/seed.starter.sql` (6 committees + 2 example objectives)
 4. **Configure Supabase Auth (Invite-Only)**:
    - **URL Configuration** (**Authentication → URL Configuration**):
      - **Site URL**: `https://cv-su-csc-system.vercel.app`

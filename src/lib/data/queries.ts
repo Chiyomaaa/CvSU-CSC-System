@@ -8,6 +8,7 @@ import {
   EventAttendance,
   FinanceLedgerEntry,
   MeetingMinute,
+  NotificationItem,
   OrgAsset,
   OrgEvent,
   RunningPaper,
@@ -34,6 +35,8 @@ export interface WorkspaceData {
   orgAssets: OrgAsset[];
   custodyLogs: AssetCustodyLog[];
   auditLogs: AuditLogEntry[];
+  notifications: NotificationItem[];
+  wikiPages: { id: string; slug: string; title: string }[];
 }
 
 export async function fetchWorkspaceData(): Promise<WorkspaceData> {
@@ -56,6 +59,8 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
       orgAssets: [],
       custodyLogs: [],
       auditLogs: [],
+      notifications: [],
+      wikiPages: [],
     };
   }
 
@@ -79,6 +84,8 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
     assetsRes,
     custodyRes,
     auditRes,
+    notifRes,
+    wikiRes,
   ] = await Promise.all([
     supabase.from('academic_terms').select('*').order('start_date', { ascending: false }),
     supabase.from('users').select('*').eq('is_active', true),
@@ -95,6 +102,8 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
     supabase.from('org_assets').select('*').order('asset_tag'),
     supabase.from('asset_custody_logs').select('*').order('checked_out_at', { ascending: false }),
     supabase.from('immutable_audit_log').select('*').order('id', { ascending: false }).limit(100),
+    supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(30),
+    supabase.from('wiki_pages').select('id, slug, title').order('title'),
   ]);
 
   const users = (usersRes.data ?? []) as User[];
@@ -119,5 +128,7 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
     orgAssets: (assetsRes.data ?? []) as OrgAsset[],
     custodyLogs: (custodyRes.data ?? []) as AssetCustodyLog[],
     auditLogs: (auditRes.data ?? []) as AuditLogEntry[],
+    notifications: (notifRes.data ?? []) as NotificationItem[],
+    wikiPages: (wikiRes.data ?? []) as { id: string; slug: string; title: string }[],
   };
 }
