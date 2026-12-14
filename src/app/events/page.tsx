@@ -10,8 +10,8 @@ export default function EventsPage() {
 
   const termEvents = events.filter((e) => e.academic_term_id === activeTerm.id);
 
-  const handleSchedule = (eventId: string) => {
-    const res = scheduleEvent(eventId);
+  const handleSchedule = async (eventId: string) => {
+    const res = await scheduleEvent(eventId);
     if (!res.ok) {
       setGateError(res.error ?? 'Cannot schedule event.');
     } else {

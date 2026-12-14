@@ -10,11 +10,14 @@ export default function DashboardPage() {
   const {
     activeTerm,
     currentUser,
+    currentProfile,
     objectives,
     deliverables,
     tasks,
     committees,
     events,
+    runningPapers,
+    financeLedger,
     isReadOnly,
   } = useCsc();
 
@@ -23,13 +26,76 @@ export default function DashboardPage() {
   const pendingReviewCount = tasks.filter((t) => t.status === 'FOR_REVIEW').length;
   const verifiedTasksCount = tasks.filter((t) => t.status === 'VERIFIED').length;
 
+  const isApprover =
+    currentProfile === 'EXEC_BOARD' ||
+    currentProfile === 'COMMITTEE_LEAD' ||
+    currentProfile === 'SECRETARIAT';
+
+  const attentionItems: { label: string; href: string; badge: string }[] = [];
+  if (currentProfile === 'EXEC_BOARD' || currentProfile === 'COMMITTEE_LEAD') {
+    tasks
+      .filter((t) => t.status === 'FOR_REVIEW' && t.assigned_to_user_id !== currentUser.id)
+      .forEach((t) => {
+        const com = committees.find((c) => c.id === t.committee_id);
+        attentionItems.push({
+          label: `Verify task: ${t.title}`,
+          href: `/committees/${com?.slug ?? 'media-event'}`,
+          badge: 'TASK REVIEW',
+        });
+      });
+  }
+  if (currentProfile === 'EXEC_BOARD') {
+    runningPapers
+      .filter((p) => p.status === 'FOR_EXEC_SIGN' && p.submitted_by_user_id !== currentUser.id)
+      .forEach((p) =>
+        attentionItems.push({
+          label: `Sign paper: ${p.control_number} — ${p.title}`,
+          href: '/secretariat/papers',
+          badge: 'EXEC SIGN',
+        })
+      );
+    financeLedger
+      .filter((f) => f.status === 'PENDING' && f.recorded_by_user_id !== currentUser.id)
+      .forEach((f) =>
+        attentionItems.push({
+          label: `Approve finance entry: ${f.description}`,
+          href: '/finance',
+          badge: 'FINANCE',
+        })
+      );
+  }
+  if (currentProfile === 'SECRETARIAT') {
+    runningPapers
+      .filter((p) => p.status === 'FOR_SEC_REVIEW')
+      .forEach((p) =>
+        attentionItems.push({
+          label: `Review paper: ${p.control_number} — ${p.title}`,
+          href: '/secretariat/papers',
+          badge: 'SEC REVIEW',
+        })
+      );
+  }
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Executive & Execution Dashboard
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Executive & Execution Dashboard
+            </h1>
+            <span
+              className={`rounded px-2 py-0.5 font-mono text-xs font-semibold ${
+                activeTerm.is_frozen
+                  ? 'bg-amber-100 text-amber-800'
+                  : 'bg-emerald-100 text-emerald-800'
+              }`}
+            >
+              {activeTerm.is_frozen ? 'FROZEN' : activeTerm.is_active ? 'ACTIVE' : 'INACTIVE'}
+            </span>
+          </div>
           <p className="text-sm text-slate-500">
             Bottom-up progress rollups for {activeTerm.name} ({activeTerm.short_code})
           </p>
@@ -48,9 +114,7 @@ export default function DashboardPage() {
         <div className="flex items-start gap-3">
           <AlertCircle className="h-5 w-5 text-slate-700 mt-0.5 shrink-0" />
           <div className="text-sm">
-            <p className="font-semibold text-slate-900">
-              Term Bulletin — {activeTerm.name}
-            </p>
+            <p className="font-semibold text-slate-900">Term Bulletin — {activeTerm.name}</p>
             <p className="text-slate-600 mt-0.5">
               {isReadOnly
                 ? 'This academic term is FROZEN. All records are permanently read-only.'
@@ -82,11 +146,45 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {/* Needs My Attention Queue for Approvers */}
+      {isApprover && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold text-slate-900">Needs My Attention</h2>
+          <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
+            {attentionItems.length === 0 ? (
+              <p className="p-4 text-sm text-slate-500">No pending approvals in your queue.</p>
+            ) : (
+              attentionItems.map((item, idx) => (
+                <div key={idx} className="flex items-center justify-between gap-3 p-3.5 text-sm">
+                  <div className="flex items-center gap-2.5">
+                    <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-800">
+                      {item.badge}
+                    </span>
+                    <span className="font-medium text-slate-900">{item.label}</span>
+                  </div>
+                  <Link
+                    href={item.href}
+                    className="inline-flex items-center gap-1 rounded border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Review <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Term Objectives Roll-Up */}
       <section className="space-y-4">
-        <h2 className="text-lg font-semibold text-slate-900">
-          Term Objectives Roll-Up (v_objective_progress)
-        </h2>
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-lg font-semibold text-slate-900">
+            Term Objectives Roll-Up (v_objective_progress)
+          </h2>
+          <span className="text-xs text-slate-500">
+            Formula: (Verified Deliverables / Non-Cancelled Deliverables) × 100
+          </span>
+        </div>
         {termObjectives.length === 0 ? (
           <div className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
             No objectives recorded for {activeTerm.name}.
@@ -104,9 +202,14 @@ export default function DashboardPage() {
                       <h3 className="font-semibold text-slate-900">{obj.title}</h3>
                       <p className="text-xs text-slate-500 mt-1">{obj.description}</p>
                     </div>
-                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-800">
-                      {prog.completionPercentage}%
-                    </span>
+                    <div className="text-right shrink-0">
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-800">
+                        {prog.completionPercentage}%
+                      </span>
+                      <p className="text-[10px] text-slate-500 mt-1">
+                        {prog.verifiedDeliverables}/{prog.totalDeliverables} verified
+                      </p>
+                    </div>
                   </div>
 
                   <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
@@ -120,6 +223,9 @@ export default function DashboardPage() {
                     {objDeliverables.map((del) => {
                       const readiness = computeDeliverableReadiness(del.id, tasks);
                       const com = committees.find((c) => c.id === del.committee_id);
+                      const awaitingExec =
+                        readiness.readinessPercent === 100 && del.status !== 'VERIFIED';
+
                       return (
                         <div
                           key={del.id}
@@ -128,15 +234,17 @@ export default function DashboardPage() {
                           <div className="min-w-0 pr-2">
                             <p className="font-medium text-slate-800 truncate">{del.title}</p>
                             <p className="text-slate-500">
-                              {com?.name} • Readiness: {readiness.readinessPercent}% ({readiness.verifiedCount}/
-                              {readiness.activeCount} tasks)
+                              {com?.name} •{' '}
+                              {awaitingExec
+                                ? '100% ready — awaiting Exec verification'
+                                : `Readiness: ${readiness.readinessPercent}% (${readiness.verifiedCount}/${readiness.activeCount} tasks)`}
                             </p>
                           </div>
                           <span
                             className={`shrink-0 rounded px-2 py-0.5 font-mono text-[10px] font-semibold ${
                               del.status === 'VERIFIED'
                                 ? 'bg-emerald-100 text-emerald-800'
-                                : del.status === 'FOR_VERIFICATION'
+                                : awaitingExec || del.status === 'FOR_VERIFICATION'
                                 ? 'bg-amber-100 text-amber-800'
                                 : 'bg-slate-200 text-slate-700'
                             }`}
@@ -156,17 +264,18 @@ export default function DashboardPage() {
 
       {/* My Focus Queue */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-slate-900">
-            My Focus — {currentUser.first_name} {currentUser.last_name}
-          </h2>
-        </div>
+        <h2 className="text-lg font-semibold text-slate-900">
+          My Focus — {currentUser.first_name} {currentUser.last_name}
+        </h2>
         <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
           {myTasks.length === 0 ? (
             <p className="p-4 text-sm text-slate-500">No active tasks assigned to you.</p>
           ) : (
             myTasks.map((task) => {
               const com = committees.find((c) => c.id === task.committee_id);
+              const isOverdue =
+                task.due_date && task.status !== 'VERIFIED' && task.due_date < todayStr;
+
               return (
                 <div key={task.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                   <div className="space-y-1">
@@ -177,6 +286,11 @@ export default function DashboardPage() {
                         <Clock className="h-4 w-4 text-slate-400" />
                       )}
                       <span className="font-medium text-sm text-slate-900">{task.title}</span>
+                      {isOverdue && (
+                        <span className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-red-700">
+                          OVERDUE
+                        </span>
+                      )}
                     </div>
                     <p className="text-xs text-slate-500">
                       {com?.name} {task.due_date ? `• Due ${task.due_date}` : ''}

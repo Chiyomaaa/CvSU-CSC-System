@@ -54,7 +54,7 @@ export default function RosterPage() {
                   </td>
                   <td className="px-4 py-3">
                     <span className="font-medium text-slate-800">
-                      {assignment?.position_title ?? 'Member'}
+                      {(assignment as { position?: string } | undefined)?.position ?? 'Member'}
                     </span>
                     <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
                       {assignment?.profile ?? (u.is_steward ? 'STEWARD' : 'MEMBER')}

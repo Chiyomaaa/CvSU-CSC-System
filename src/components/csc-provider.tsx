@@ -1,23 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useMemo, useState } from 'react';
-import {
-  ACADEMIC_TERMS,
-  ASSET_CUSTODY_LOGS,
-  AUDIT_LOGS,
-  COMMITTEES,
-  DELIVERABLES,
-  EVENT_ATTENDANCE,
-  EVENTS,
-  FINANCE_LEDGER,
-  MEETING_MINUTES,
-  ORG_ASSETS,
-  ROLE_ASSIGNMENTS,
-  RUNNING_PAPERS,
-  TASKS,
-  TERM_OBJECTIVES,
-  USERS,
-} from '@/lib/mock-data';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
+import { fetchWorkspaceData } from '@/lib/data/queries';
 import {
   AcademicTerm,
   AssetCustodyLog,
@@ -39,15 +24,16 @@ import {
 } from '@/lib/types';
 
 interface CscContextValue {
+  loading: boolean;
+  refresh: () => Promise<void>;
   terms: AcademicTerm[];
   activeTerm: AcademicTerm;
   setActiveTermId: (id: string) => void;
   isReadOnly: boolean;
   users: User[];
   currentUser: User;
-  setCurrentUserId: (id: string) => void;
   currentAssignment: TermRoleAssignment | undefined;
-  currentProfile: PermissionProfile;
+  currentProfile: PermissionProfile | 'STEWARD';
   committees: Committee[];
   roleAssignments: TermRoleAssignment[];
   objectives: TermObjective[];
@@ -61,310 +47,248 @@ interface CscContextValue {
   orgAssets: OrgAsset[];
   custodyLogs: AssetCustodyLog[];
   auditLogs: AuditLogEntry[];
-  updateTaskStatus: (taskId: string, status: TaskStatus, proofUrl?: string) => void;
-  addTask: (task: Omit<Task, 'id' | 'verified_by_user_id' | 'verified_at'>) => void;
-  verifyDeliverable: (deliverableId: string, finalArtifactUrl: string) => void;
-  addFinanceEntry: (entry: Omit<FinanceLedgerEntry, 'id' | 'created_at' | 'recorded_by_user_id' | 'approved_by_user_id' | 'audited_by_user_id'>) => void;
-  advanceFinanceStatus: (entryId: string, nextStatus: 'APPROVED' | 'SETTLED' | 'REJECTED') => void;
-  lockMinute: (minuteId: string) => void;
-  advancePaperStatus: (paperId: string, nextStatus: RunningPaper['status'], remarks?: string) => void;
-  scheduleEvent: (eventId: string) => { ok: boolean; error?: string };
-  checkoutAsset: (assetId: string, borrowerUserId: string, eventId: string | null, expectedReturnAt: string, conditionOut: string) => void;
-  returnAsset: (custodyId: string, conditionIn: string) => void;
-  freezeActiveTerm: () => { ok: boolean; blockers: string[] };
+  updateTaskStatus: (taskId: string, status: TaskStatus, proofUrl?: string) => Promise<void>;
+  addTask: (task: Omit<Task, 'id' | 'verified_by_user_id' | 'verified_at'>) => Promise<void>;
+  verifyDeliverable: (deliverableId: string, finalArtifactUrl: string) => Promise<void>;
+  addFinanceEntry: (
+    entry: Omit<
+      FinanceLedgerEntry,
+      'id' | 'created_at' | 'recorded_by_user_id' | 'approved_by_user_id' | 'audited_by_user_id'
+    >
+  ) => Promise<void>;
+  advanceFinanceStatus: (entryId: string, nextStatus: 'APPROVED' | 'SETTLED' | 'REJECTED') => Promise<void>;
+  lockMinute: (minuteId: string) => Promise<void>;
+  advancePaperStatus: (paperId: string, nextStatus: RunningPaper['status'], remarks?: string) => Promise<void>;
+  scheduleEvent: (eventId: string) => Promise<{ ok: boolean; error?: string }>;
+  checkoutAsset: (
+    assetId: string,
+    borrowerUserId: string,
+    eventId: string | null,
+    expectedReturnAt: string,
+    conditionOut: string
+  ) => Promise<void>;
+  returnAsset: (custodyId: string, conditionIn: string) => Promise<void>;
+  freezeActiveTerm: () => Promise<{ ok: boolean; blockers: string[] }>;
 }
+
+const FALLBACK_TERM: AcademicTerm = {
+  id: '',
+  name: 'Loading...',
+  short_code: '...',
+  start_date: '',
+  end_date: '',
+  is_active: false,
+  is_frozen: true,
+};
+
+const FALLBACK_USER: User = {
+  id: '',
+  student_number: '',
+  first_name: 'Guest',
+  last_name: '',
+  email: '',
+  is_steward: false,
+};
 
 const CscContext = createContext<CscContextValue | null>(null);
 
 export function CscProvider({ children }: { children: React.ReactNode }) {
-  const [terms, setTerms] = useState<AcademicTerm[]>(ACADEMIC_TERMS);
-  const [activeTermId, setActiveTermId] = useState<string>('term-2627');
-  const [currentUserId, setCurrentUserId] = useState<string>('u-pres');
+  const [loading, setLoading] = useState(true);
+  const [terms, setTerms] = useState<AcademicTerm[]>([]);
+  const [activeTermId, setActiveTermId] = useState<string>('');
+  const [users, setUsers] = useState<User[]>([]);
+  const [currentUser, setCurrentUser] = useState<User>(FALLBACK_USER);
+  const [committees, setCommittees] = useState<Committee[]>([]);
+  const [roleAssignments, setRoleAssignments] = useState<TermRoleAssignment[]>([]);
+  const [objectives, setObjectives] = useState<TermObjective[]>([]);
+  const [deliverables, setDeliverables] = useState<Deliverable[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [events, setEvents] = useState<OrgEvent[]>([]);
+  const [runningPapers, setRunningPapers] = useState<RunningPaper[]>([]);
+  const [meetingMinutes, setMeetingMinutes] = useState<MeetingMinute[]>([]);
+  const [attendance, setAttendance] = useState<EventAttendance[]>([]);
+  const [financeLedger, setFinanceLedger] = useState<FinanceLedgerEntry[]>([]);
+  const [orgAssets, setOrgAssets] = useState<OrgAsset[]>([]);
+  const [custodyLogs, setCustodyLogs] = useState<AssetCustodyLog[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
-  const [objectives] = useState<TermObjective[]>(TERM_OBJECTIVES);
-  const [deliverables, setDeliverables] = useState<Deliverable[]>(DELIVERABLES);
-  const [tasks, setTasks] = useState<Task[]>(TASKS);
-  const [events, setEvents] = useState<OrgEvent[]>(EVENTS);
-  const [runningPapers, setRunningPapers] = useState<RunningPaper[]>(RUNNING_PAPERS);
-  const [meetingMinutes, setMeetingMinutes] = useState<MeetingMinute[]>(MEETING_MINUTES);
-  const [attendance] = useState<EventAttendance[]>(EVENT_ATTENDANCE);
-  const [financeLedger, setFinanceLedger] = useState<FinanceLedgerEntry[]>(FINANCE_LEDGER);
-  const [orgAssets, setOrgAssets] = useState<OrgAsset[]>(ORG_ASSETS);
-  const [custodyLogs, setCustodyLogs] = useState<AssetCustodyLog[]>(ASSET_CUSTODY_LOGS);
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(AUDIT_LOGS);
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    const data = await fetchWorkspaceData();
+    setTerms(data.terms);
+    setUsers(data.users);
+    setCurrentUser(data.currentUser ?? FALLBACK_USER);
+    setCommittees(data.committees);
+    setRoleAssignments(data.roleAssignments);
+    setObjectives(data.objectives);
+    setDeliverables(data.deliverables);
+    setTasks(data.tasks);
+    setEvents(data.events);
+    setRunningPapers(data.runningPapers);
+    setMeetingMinutes(data.meetingMinutes);
+    setAttendance(data.attendance);
+    setFinanceLedger(data.financeLedger);
+    setOrgAssets(data.orgAssets);
+    setCustodyLogs(data.custodyLogs);
+    setAuditLogs(data.auditLogs);
+    setActiveTermId((prev) => {
+      if (prev && data.terms.some((t) => t.id === prev)) return prev;
+      return data.terms.find((t) => t.is_active)?.id ?? data.terms[0]?.id ?? '';
+    });
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
 
   const activeTerm = useMemo(
-    () => terms.find((t) => t.id === activeTermId) ?? terms[0],
+    () => terms.find((t) => t.id === activeTermId) ?? terms[0] ?? FALLBACK_TERM,
     [terms, activeTermId]
   );
 
   const isReadOnly = activeTerm.is_frozen || !activeTerm.is_active;
 
-  const currentUser = useMemo(
-    () => USERS.find((u) => u.id === currentUserId) ?? USERS[0],
-    [currentUserId]
-  );
-
   const currentAssignment = useMemo(
-    () => ROLE_ASSIGNMENTS.find((ra) => ra.academic_term_id === activeTerm.id && ra.user_id === currentUser.id),
-    [activeTerm.id, currentUser.id]
+    () => roleAssignments.find((ra) => ra.academic_term_id === activeTerm.id && ra.user_id === currentUser.id),
+    [roleAssignments, activeTerm.id, currentUser.id]
   );
 
-  const currentProfile: PermissionProfile = currentUser.is_steward
+  const currentProfile: PermissionProfile | 'STEWARD' = currentUser.is_steward
     ? 'STEWARD'
     : currentAssignment?.profile ?? 'AFFAIRS_STAFF';
 
-  const appendAudit = (
-    table_name: string,
-    record_id: string,
-    action: 'INSERT' | 'UPDATE',
-    old_state: Record<string, unknown> | null,
-    new_state: Record<string, unknown> | null
-  ) => {
-    setAuditLogs((prev) => [
-      {
-        id: (prev[0]?.id ?? 100) + 1,
-        table_name,
-        record_id,
-        action,
-        performed_by_auth_id: currentUser.id,
-        old_state,
-        new_state,
-        timestamp: new Date().toISOString(),
-      },
-      ...prev,
-    ]);
+  const updateTaskStatus = async (taskId: string, status: TaskStatus, proofUrl?: string) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return;
+    const payload: Record<string, unknown> = { status };
+    if (proofUrl !== undefined) payload.proof_attachment_url = proofUrl;
+    await supabase.from('tasks').update(payload).eq('id', taskId);
+    await refresh();
   };
 
-  const updateTaskStatus = (taskId: string, status: TaskStatus, proofUrl?: string) => {
-    if (isReadOnly) return;
-    setTasks((prev) =>
-      prev.map((t) => {
-        if (t.id !== taskId) return t;
-        const nextProof = proofUrl !== undefined ? proofUrl : t.proof_attachment_url;
-        if ((status === 'FOR_REVIEW' || status === 'VERIFIED') && (!nextProof || !nextProof.trim())) {
-          return t;
-        }
-        appendAudit('tasks', t.id, 'UPDATE', { status: t.status }, { status });
-        return {
-          ...t,
-          status,
-          proof_attachment_url: nextProof,
-          verified_by_user_id: status === 'VERIFIED' ? currentUser.id : t.verified_by_user_id,
-          verified_at: status === 'VERIFIED' ? new Date().toISOString() : t.verified_at,
-        };
-      })
-    );
+  const addTask = async (task: Omit<Task, 'id' | 'verified_by_user_id' | 'verified_at'>) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return;
+    await supabase.from('tasks').insert(task);
+    await refresh();
   };
 
-  const addTask = (task: Omit<Task, 'id' | 'verified_by_user_id' | 'verified_at'>) => {
-    if (isReadOnly) return;
-    const id = `task-${Date.now()}`;
-    const newTask: Task = {
-      ...task,
-      id,
-      verified_by_user_id: null,
-      verified_at: null,
-    };
-    setTasks((prev) => [newTask, ...prev]);
-    appendAudit('tasks', id, 'INSERT', null, { title: task.title, status: task.status });
+  const verifyDeliverable = async (deliverableId: string, finalArtifactUrl: string) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly || !finalArtifactUrl.trim()) return;
+    await supabase
+      .from('deliverables')
+      .update({ status: 'VERIFIED', final_artifact_url: finalArtifactUrl.trim() })
+      .eq('id', deliverableId);
+    await refresh();
   };
 
-  const verifyDeliverable = (deliverableId: string, finalArtifactUrl: string) => {
-    if (isReadOnly || !finalArtifactUrl.trim()) return;
-    setDeliverables((prev) =>
-      prev.map((d) => {
-        if (d.id !== deliverableId) return d;
-        appendAudit('deliverables', d.id, 'UPDATE', { status: d.status }, { status: 'VERIFIED' });
-        return {
-          ...d,
-          final_artifact_url: finalArtifactUrl,
-          status: 'VERIFIED',
-          verified_by_user_id: currentUser.id,
-          verified_at: new Date().toISOString(),
-        };
-      })
-    );
-  };
-
-  const addFinanceEntry: CscContextValue['addFinanceEntry'] = (entry) => {
-    if (isReadOnly) return;
-    const id = `fin-${Date.now()}`;
-    const newEntry: FinanceLedgerEntry = {
+  const addFinanceEntry: CscContextValue['addFinanceEntry'] = async (entry) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return;
+    await supabase.from('finance_ledger').insert({
       ...entry,
-      id,
       recorded_by_user_id: currentUser.id,
-      approved_by_user_id: null,
-      audited_by_user_id: null,
-      created_at: new Date().toISOString(),
-    };
-    setFinanceLedger((prev) => [newEntry, ...prev]);
-    appendAudit('finance_ledger', id, 'INSERT', null, {
-      transaction_type: entry.transaction_type,
-      amount: entry.amount,
-      status: entry.status,
     });
+    await refresh();
   };
 
-  const advanceFinanceStatus = (entryId: string, nextStatus: 'APPROVED' | 'SETTLED' | 'REJECTED') => {
-    if (isReadOnly) return;
-    setFinanceLedger((prev) =>
-      prev.map((f) => {
-        if (f.id !== entryId) return f;
-        appendAudit('finance_ledger', f.id, 'UPDATE', { status: f.status }, { status: nextStatus });
-        return {
-          ...f,
-          status: nextStatus,
-          approved_by_user_id: nextStatus === 'APPROVED' ? currentUser.id : f.approved_by_user_id,
-          audited_by_user_id: nextStatus === 'SETTLED' ? currentUser.id : f.audited_by_user_id,
-        };
-      })
-    );
+  const advanceFinanceStatus = async (entryId: string, nextStatus: 'APPROVED' | 'SETTLED' | 'REJECTED') => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return;
+    await supabase.from('finance_ledger').update({ status: nextStatus }).eq('id', entryId);
+    await refresh();
   };
 
-  const lockMinute = (minuteId: string) => {
-    if (isReadOnly) return;
-    setMeetingMinutes((prev) =>
-      prev.map((m) => {
-        if (m.id !== minuteId || m.status === 'LOCKED') return m;
-        appendAudit('meeting_minutes', m.id, 'UPDATE', { status: 'DRAFT' }, { status: 'LOCKED' });
-        return {
-          ...m,
-          status: 'LOCKED',
-          locked_by_user_id: currentUser.id,
-          locked_at: new Date().toISOString(),
-        };
-      })
-    );
+  const lockMinute = async (minuteId: string) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return;
+    await supabase.from('meeting_minutes').update({ status: 'LOCKED' }).eq('id', minuteId);
+    await refresh();
   };
 
-  const advancePaperStatus = (paperId: string, nextStatus: RunningPaper['status'], remarks?: string) => {
-    if (isReadOnly) return;
-    setRunningPapers((prev) =>
-      prev.map((p) => {
-        if (p.id !== paperId) return p;
-        appendAudit('running_papers', p.id, 'UPDATE', { status: p.status }, { status: nextStatus });
-        return {
-          ...p,
-          status: nextStatus,
-          revision_remarks: remarks ?? p.revision_remarks,
-        };
-      })
-    );
+  const advancePaperStatus = async (
+    paperId: string,
+    nextStatus: RunningPaper['status'],
+    remarks?: string
+  ) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return;
+    const payload: Record<string, unknown> = { status: nextStatus };
+    if (remarks !== undefined) payload.revision_remarks = remarks;
+    await supabase.from('running_papers').update(payload).eq('id', paperId);
+    await refresh();
   };
 
-  const scheduleEvent = (eventId: string) => {
-    if (isReadOnly) return { ok: false, error: 'Active term is frozen/read-only.' };
-    const approvedProposal = runningPapers.find(
-      (p) => p.event_id === eventId && p.paper_type === 'ACTIVITY_PROPOSAL' && p.status === 'APPROVED'
-    );
-    if (!approvedProposal) {
-      return {
-        ok: false,
-        error: 'Dependency Gate: Event cannot be SCHEDULED until an Activity Proposal for this event is APPROVED.',
-      };
-    }
-    setEvents((prev) =>
-      prev.map((e) => {
-        if (e.id !== eventId) return e;
-        appendAudit('events', e.id, 'UPDATE', { status: e.status }, { status: 'SCHEDULED' });
-        return { ...e, status: 'SCHEDULED' };
-      })
-    );
+  const scheduleEvent = async (eventId: string) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen/read-only.' };
+    const { error } = await supabase.from('events').update({ status: 'SCHEDULED' }).eq('id', eventId);
+    if (error) return { ok: false, error: error.message };
+    await refresh();
     return { ok: true };
   };
 
-  const checkoutAsset = (
+  const checkoutAsset = async (
     assetId: string,
     borrowerUserId: string,
     eventId: string | null,
     expectedReturnAt: string,
     conditionOut: string
   ) => {
-    if (isReadOnly) return;
-    const custId = `cust-${Date.now()}`;
-    setOrgAssets((prev) =>
-      prev.map((a) => (a.id === assetId ? { ...a, current_status: 'CHECKED_OUT' } : a))
-    );
-    setCustodyLogs((prev) => [
-      {
-        id: custId,
-        asset_id: assetId,
-        borrower_user_id: borrowerUserId,
-        event_id: eventId,
-        checked_out_at: new Date().toISOString(),
-        expected_return_at: expectedReturnAt,
-        returned_at: null,
-        condition_out: conditionOut,
-        condition_in: null,
-        verified_by_user_id: currentUser.id,
-      },
-      ...prev,
-    ]);
-    appendAudit('asset_custody_logs', custId, 'INSERT', null, { asset_id: assetId, borrower_user_id: borrowerUserId });
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return;
+    await supabase.from('asset_custody_logs').insert({
+      asset_id: assetId,
+      borrower_user_id: borrowerUserId,
+      event_id: eventId,
+      expected_return_at: expectedReturnAt,
+      condition_out: conditionOut,
+      verified_by_user_id: currentUser.id,
+    });
+    await supabase.from('org_assets').update({ current_status: 'CHECKED_OUT' }).eq('id', assetId);
+    await refresh();
   };
 
-  const returnAsset = (custodyId: string, conditionIn: string) => {
-    if (isReadOnly) return;
+  const returnAsset = async (custodyId: string, conditionIn: string) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return;
     const log = custodyLogs.find((c) => c.id === custodyId);
-    if (!log) return;
-    setCustodyLogs((prev) =>
-      prev.map((c) =>
-        c.id === custodyId
-          ? { ...c, returned_at: new Date().toISOString(), condition_in: conditionIn, verified_by_user_id: currentUser.id }
-          : c
-      )
-    );
-    setOrgAssets((prev) =>
-      prev.map((a) => (a.id === log.asset_id ? { ...a, current_status: 'AVAILABLE' } : a))
-    );
-    appendAudit('asset_custody_logs', custodyId, 'UPDATE', { returned_at: null }, { returned_at: new Date().toISOString() });
+    await supabase
+      .from('asset_custody_logs')
+      .update({ returned_at: new Date().toISOString(), condition_in: conditionIn })
+      .eq('id', custodyId);
+    if (log) {
+      await supabase.from('org_assets').update({ current_status: 'AVAILABLE' }).eq('id', log.asset_id);
+    }
+    await refresh();
   };
 
-  const freezeActiveTerm = () => {
-    const blockers: string[] = [];
-    const openTasks = tasks.filter((t) => t.status !== 'VERIFIED' && t.status !== 'CANCELLED');
-    if (openTasks.length > 0) {
-      blockers.push(`${openTasks.length} task(s) are not VERIFIED or CANCELLED.`);
-    }
-    const checkedOutAssets = orgAssets.filter((a) => a.current_status === 'CHECKED_OUT');
-    if (checkedOutAssets.length > 0) {
-      blockers.push(`${checkedOutAssets.length} asset(s) are still CHECKED_OUT.`);
-    }
-    const pendingFinance = financeLedger.filter((f) => f.status === 'PENDING' || f.status === 'APPROVED');
-    if (pendingFinance.length > 0) {
-      blockers.push(`${pendingFinance.length} finance ledger entry/entries are not SETTLED.`);
-    }
-    const unlockedMinutes = meetingMinutes.filter((m) => m.status !== 'LOCKED');
-    if (unlockedMinutes.length > 0) {
-      blockers.push(`${unlockedMinutes.length} meeting minute(s) are not LOCKED.`);
-    }
-
-    if (blockers.length > 0) {
-      return { ok: false, blockers };
-    }
-
-    setTerms((prev) =>
-      prev.map((t) => (t.id === activeTerm.id ? { ...t, is_frozen: true, is_active: false } : t))
-    );
-    appendAudit('academic_terms', activeTerm.id, 'UPDATE', { is_frozen: false }, { is_frozen: true });
+  const freezeActiveTerm = async () => {
+    const supabase = createClient();
+    if (!supabase) return { ok: false, blockers: ['Supabase client not configured.'] };
+    const { error } = await supabase.rpc('freeze_term', { p_term_id: activeTerm.id });
+    if (error) return { ok: false, blockers: [error.message] };
+    await refresh();
     return { ok: true, blockers: [] };
   };
 
   return (
     <CscContext.Provider
       value={{
+        loading,
+        refresh,
         terms,
         activeTerm,
         setActiveTermId,
         isReadOnly,
-        users: USERS,
+        users,
         currentUser,
-        setCurrentUserId,
         currentAssignment,
         currentProfile,
-        committees: COMMITTEES,
-        roleAssignments: ROLE_ASSIGNMENTS,
+        committees,
+        roleAssignments,
         objectives,
         deliverables,
         tasks,

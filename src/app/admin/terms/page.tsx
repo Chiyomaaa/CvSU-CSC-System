@@ -11,8 +11,8 @@ export default function TermAdminPage() {
 
   const isSteward = currentProfile === 'STEWARD';
 
-  const handleFreeze = () => {
-    const res = freezeActiveTerm();
+  const handleFreeze = async () => {
+    const res = await freezeActiveTerm();
     if (!res.ok) {
       setBlockers(res.blockers);
       setFrozenSuccess(false);

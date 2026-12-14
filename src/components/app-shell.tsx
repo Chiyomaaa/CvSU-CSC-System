@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
 import {
   BookOpen,
   Calendar,
@@ -23,20 +24,30 @@ import { useCsc } from './csc-provider';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const {
     terms,
     activeTerm,
     setActiveTermId,
     isReadOnly,
-    users,
     currentUser,
-    setCurrentUserId,
     currentAssignment,
     currentProfile,
     committees,
   } = useCsc();
 
   const [searchQuery, setSearchQuery] = useState('');
+
+  if (pathname.startsWith('/login')) {
+    return <>{children}</>;
+  }
+
+  const handleSignOut = async () => {
+    const supabase = createClient();
+    if (supabase) await supabase.auth.signOut();
+    router.push('/login');
+    router.refresh();
+  };
 
   const canViewFinance =
     currentProfile === 'EXEC_BOARD' || currentProfile === 'FINANCE_STAFF' || currentProfile === 'STEWARD';
@@ -104,24 +115,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               />
             </div>
 
-            {/* Role / User Switcher for RBAC Testing */}
+            {/* Authenticated User & Sign Out */}
             <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1">
-              <span className="text-xs text-slate-500">Acting as:</span>
-              <select
-                aria-label="Switch active user"
-                value={currentUser.id}
-                onChange={(e) => setCurrentUserId(e.target.value)}
-                className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
-              >
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.first_name} {u.last_name}
-                  </option>
-                ))}
-              </select>
-              <span className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
-                {currentAssignment?.position_title ?? currentProfile}
+              <span className="text-xs font-semibold text-slate-800">
+                {currentUser.first_name} {currentUser.last_name}
               </span>
+              <span className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                {(currentAssignment as { position?: string } | undefined)?.position ?? currentProfile}
+              </span>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="ml-1 text-[11px] font-medium text-slate-500 hover:text-slate-900"
+              >
+                Sign out
+              </button>
             </div>
           </div>
         </div>

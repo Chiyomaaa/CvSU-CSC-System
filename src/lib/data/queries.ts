@@ -1,0 +1,123 @@
+import { createClient } from '@/lib/supabase/client';
+import {
+  AcademicTerm,
+  AssetCustodyLog,
+  AuditLogEntry,
+  Committee,
+  Deliverable,
+  EventAttendance,
+  FinanceLedgerEntry,
+  MeetingMinute,
+  OrgAsset,
+  OrgEvent,
+  RunningPaper,
+  Task,
+  TermObjective,
+  TermRoleAssignment,
+  User,
+} from '@/lib/types';
+
+export interface WorkspaceData {
+  terms: AcademicTerm[];
+  users: User[];
+  currentUser: User | null;
+  committees: Committee[];
+  roleAssignments: TermRoleAssignment[];
+  objectives: TermObjective[];
+  deliverables: Deliverable[];
+  tasks: Task[];
+  events: OrgEvent[];
+  runningPapers: RunningPaper[];
+  meetingMinutes: MeetingMinute[];
+  attendance: EventAttendance[];
+  financeLedger: FinanceLedgerEntry[];
+  orgAssets: OrgAsset[];
+  custodyLogs: AssetCustodyLog[];
+  auditLogs: AuditLogEntry[];
+}
+
+export async function fetchWorkspaceData(): Promise<WorkspaceData> {
+  const supabase = createClient();
+  if (!supabase) {
+    return {
+      terms: [],
+      users: [],
+      currentUser: null,
+      committees: [],
+      roleAssignments: [],
+      objectives: [],
+      deliverables: [],
+      tasks: [],
+      events: [],
+      runningPapers: [],
+      meetingMinutes: [],
+      attendance: [],
+      financeLedger: [],
+      orgAssets: [],
+      custodyLogs: [],
+      auditLogs: [],
+    };
+  }
+
+  const {
+    data: { user: authUser },
+  } = await supabase.auth.getUser();
+
+  const [
+    termsRes,
+    usersRes,
+    committeesRes,
+    rolesRes,
+    objectivesRes,
+    deliverablesRes,
+    tasksRes,
+    eventsRes,
+    papersRes,
+    minutesRes,
+    attendanceRes,
+    financeRes,
+    assetsRes,
+    custodyRes,
+    auditRes,
+  ] = await Promise.all([
+    supabase.from('academic_terms').select('*').order('start_date', { ascending: false }),
+    supabase.from('users').select('*').eq('is_active', true),
+    supabase.from('committees').select('*').order('name'),
+    supabase.from('term_role_assignments').select('*'),
+    supabase.from('term_objectives').select('*'),
+    supabase.from('deliverables').select('*'),
+    supabase.from('tasks').select('*').order('created_at', { ascending: false }),
+    supabase.from('events').select('*').order('event_date'),
+    supabase.from('running_papers').select('*').order('created_at', { ascending: false }),
+    supabase.from('meeting_minutes').select('*').order('meeting_date', { ascending: false }),
+    supabase.from('event_attendance').select('*'),
+    supabase.from('finance_ledger').select('*').order('created_at', { ascending: false }),
+    supabase.from('org_assets').select('*').order('asset_tag'),
+    supabase.from('asset_custody_logs').select('*').order('checked_out_at', { ascending: false }),
+    supabase.from('immutable_audit_log').select('*').order('id', { ascending: false }).limit(100),
+  ]);
+
+  const users = (usersRes.data ?? []) as User[];
+  const currentUser = authUser
+    ? users.find((u) => (u as User & { supabase_auth_id?: string }).supabase_auth_id === authUser.id) ?? null
+    : null;
+
+  return {
+    terms: (termsRes.data ?? []) as AcademicTerm[],
+    users,
+    currentUser,
+    committees: (committeesRes.data ?? []) as Committee[],
+    roleAssignments: (rolesRes.data ?? []) as TermRoleAssignment[],
+    objectives: (objectivesRes.data ?? []) as TermObjective[],
+    deliverables: (deliverablesRes.data ?? []) as Deliverable[],
+    tasks: (tasksRes.data ?? []) as Task[],
+    events: (eventsRes.data ?? []) as OrgEvent[],
+    runningPapers: (papersRes.data ?? []) as RunningPaper[],
+    meetingMinutes: (minutesRes.data ?? []) as MeetingMinute[],
+    attendance: (attendanceRes.data ?? []) as EventAttendance[],
+    financeLedger: (financeRes.data ?? []) as FinanceLedgerEntry[],
+    orgAssets: (assetsRes.data ?? []) as OrgAsset[],
+    custodyLogs: (custodyRes.data ?? []) as AssetCustodyLog[],
+    auditLogs: (auditRes.data ?? []) as AuditLogEntry[],
+  };
+}
