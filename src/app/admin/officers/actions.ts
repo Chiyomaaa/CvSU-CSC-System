@@ -18,19 +18,23 @@ export interface AddOfficerInput {
   is_steward: boolean;
 }
 
-export async function addOfficerAction(input: AddOfficerInput): Promise<{
-  ok: boolean;
-  error?: string;
-  tempPassword?: string;
-  email?: string;
-}> {
+const EXEC_POSITIONS: PositionType[] = [
+  'PRESIDENT',
+  'VP_INTERNAL',
+  'VP_EXTERNAL',
+  'SECRETARY',
+  'TREASURER',
+  'AUDITOR',
+];
+
+async function verifyAdminCaller() {
   const supabase = await createClient();
   const {
     data: { user: authUser },
   } = await supabase.auth.getUser();
 
   if (!authUser) {
-    return { ok: false, error: 'Unauthorized.' };
+    return { error: 'Unauthorized.' as const };
   }
 
   const { data: caller } = await supabase
@@ -40,22 +44,10 @@ export async function addOfficerAction(input: AddOfficerInput): Promise<{
     .maybeSingle();
 
   if (!caller || !caller.is_active) {
-    return { ok: false, error: 'Unauthorized.' };
+    return { error: 'Unauthorized.' as const };
   }
   if (caller.must_change_password) {
-    return { ok: false, error: 'You must change your temporary password before performing admin actions.' };
-  }
-
-  if ((input.profile === 'EXEC_BOARD' || input.is_steward) && !caller.is_steward) {
-    return { ok: false, error: 'Only System Stewards can grant EXEC_BOARD or steward status.' };
-  }
-
-  const EXEC_POSITIONS: PositionType[] = ['PRESIDENT', 'VP_INTERNAL', 'VP_EXTERNAL', 'SECRETARY', 'TREASURER', 'AUDITOR'];
-  if (input.profile === 'EXEC_BOARD' && !EXEC_POSITIONS.includes(input.position)) {
-    return { ok: false, error: 'Invalid position for EXEC_BOARD profile.' };
-  }
-  if (!/^[A-Za-z0-9-]+$/.test(input.student_number.trim())) {
-    return { ok: false, error: 'Invalid student_number format.' };
+    return { error: 'You must change your temporary password before performing admin actions.' as const };
   }
 
   const { data: activeTerm } = await supabase
@@ -65,7 +57,7 @@ export async function addOfficerAction(input: AddOfficerInput): Promise<{
     .maybeSingle();
 
   if (!activeTerm) {
-    return { ok: false, error: 'No active academic term found.' };
+    return { error: 'No active academic term found.' as const };
   }
 
   if (!caller.is_steward) {
@@ -78,83 +70,185 @@ export async function addOfficerAction(input: AddOfficerInput): Promise<{
       .maybeSingle();
 
     if (!execRole) {
-      return { ok: false, error: 'Only EXEC_BOARD or System Stewards can add officers.' };
+      return { error: 'Only EXEC_BOARD or System Stewards can manage officers.' as const };
     }
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey) {
-    return { ok: false, error: 'SUPABASE_SERVICE_ROLE_KEY is not configured on the server.' };
+    return { error: 'SUPABASE_SERVICE_ROLE_KEY is not configured on the server.' as const };
   }
 
   const admin = createAdminClient(url, serviceKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
+  return { caller, activeTerm, admin };
+}
+
+export async function addOfficerAction(input: AddOfficerInput): Promise<{
+  ok: boolean;
+  error?: string;
+  tempPassword?: string;
+  email?: string;
+}> {
+  const ctx = await verifyAdminCaller();
+  if ('error' in ctx) {
+    return { ok: false, error: ctx.error };
+  }
+  const { caller, activeTerm, admin } = ctx;
+
+  if ((input.profile === 'EXEC_BOARD' || input.is_steward) && !caller.is_steward) {
+    return { ok: false, error: 'Only System Stewards can grant EXEC_BOARD or steward status.' };
+  }
+  if (input.profile === 'EXEC_BOARD' && !EXEC_POSITIONS.includes(input.position)) {
+    return { ok: false, error: 'Invalid position for EXEC_BOARD profile.' };
+  }
+  if (!/^[A-Za-z0-9-]+$/.test(input.student_number.trim())) {
+    return { ok: false, error: 'Invalid student_number format.' };
+  }
+
   const normalizedEmail = input.email.trim().toLowerCase();
   const tempPassword = crypto.randomBytes(12).toString('base64url');
+  let authUserId: string | null = null;
+  let createdNewAuth = false;
 
-  // 1. Create Supabase Auth account
+  // 1. Create or reuse existing Supabase Auth account
   const { data: createdAuth, error: authErr } = await admin.auth.admin.createUser({
     email: normalizedEmail,
     password: tempPassword,
     email_confirm: true,
   });
 
-  if (authErr || !createdAuth.user) {
-    return { ok: false, error: authErr?.message ?? 'Failed to create auth user.' };
+  if (createdAuth?.user) {
+    authUserId = createdAuth.user.id;
+    createdNewAuth = true;
+  } else {
+    const { data: listData } = await admin.auth.admin.listUsers({ perPage: 1000 });
+    const existingAuth = listData?.users?.find(
+      (u) => u.email?.toLowerCase() === normalizedEmail
+    );
+    if (!existingAuth) {
+      return { ok: false, error: authErr?.message ?? 'Failed to create or locate auth user.' };
+    }
+    const { error: updErr } = await admin.auth.admin.updateUserById(existingAuth.id, {
+      password: tempPassword,
+      email_confirm: true,
+    });
+    if (updErr) {
+      return { ok: false, error: updErr.message };
+    }
+    authUserId = existingAuth.id;
   }
 
-  // 2. Insert public.users
-  const { data: newUser, error: userErr } = await admin
+  // 2. Upsert public.users
+  const { data: upsertedUser, error: userErr } = await admin
     .from('users')
-    .insert({
-      supabase_auth_id: createdAuth.user.id,
-      student_number: input.student_number.trim(),
-      first_name: input.first_name.trim(),
-      last_name: input.last_name.trim(),
-      email: normalizedEmail,
-      is_steward: input.is_steward,
-      is_active: true,
-      must_change_password: true,
-    })
+    .upsert(
+      {
+        supabase_auth_id: authUserId,
+        student_number: input.student_number.trim(),
+        first_name: input.first_name.trim(),
+        last_name: input.last_name.trim(),
+        email: normalizedEmail,
+        is_steward: caller.is_steward ? Boolean(input.is_steward) : false,
+        is_active: true,
+        must_change_password: true,
+      },
+      { onConflict: 'email' }
+    )
     .select('id')
     .single();
 
-  if (userErr || !newUser) {
-    await admin.auth.admin.deleteUser(createdAuth.user.id);
-    return { ok: false, error: userErr?.message ?? 'Failed to insert users row.' };
+  if (userErr || !upsertedUser) {
+    if (createdNewAuth && authUserId) await admin.auth.admin.deleteUser(authUserId);
+    return { ok: false, error: userErr?.message ?? 'Failed to upsert users row.' };
   }
 
-  // 3. Insert public.user_emails
-  const { error: emailErr } = await admin.from('user_emails').insert({
-    user_id: newUser.id,
-    email: normalizedEmail,
-    kind: input.email_kind,
-    created_by: caller.id,
-  });
+  // 3. Upsert public.user_emails
+  const { error: emailErr } = await admin.from('user_emails').upsert(
+    {
+      user_id: upsertedUser.id,
+      email: normalizedEmail,
+      kind: input.email_kind,
+      created_by: caller.id,
+    },
+    { onConflict: 'email' }
+  );
 
   if (emailErr) {
-    await admin.from('users').delete().eq('id', newUser.id);
-    await admin.auth.admin.deleteUser(createdAuth.user.id);
+    if (createdNewAuth && authUserId) {
+      await admin.from('users').delete().eq('id', upsertedUser.id);
+      await admin.auth.admin.deleteUser(authUserId);
+    }
     return { ok: false, error: emailErr.message };
   }
 
-  // 4. Insert public.term_role_assignments for active term
-  const { error: roleErr } = await admin.from('term_role_assignments').insert({
-    academic_term_id: activeTerm.id,
-    user_id: newUser.id,
-    committee_id: input.committee_id || null,
-    position: input.position,
-    profile: input.profile,
-  });
+  // 4. Upsert public.term_role_assignments for active term
+  const { error: roleErr } = await admin.from('term_role_assignments').upsert(
+    {
+      academic_term_id: activeTerm.id,
+      user_id: upsertedUser.id,
+      committee_id: input.committee_id || null,
+      position: input.position,
+      profile: input.profile,
+    },
+    { onConflict: 'academic_term_id,user_id,position' }
+  );
 
   if (roleErr) {
-    await admin.from('users').delete().eq('id', newUser.id);
-    await admin.auth.admin.deleteUser(createdAuth.user.id);
+    if (createdNewAuth && authUserId) {
+      await admin.from('users').delete().eq('id', upsertedUser.id);
+      await admin.auth.admin.deleteUser(authUserId);
+    }
     return { ok: false, error: roleErr.message };
   }
 
   return { ok: true, tempPassword, email: normalizedEmail };
+}
+
+export async function resetTempPasswordAction(targetUserId: string): Promise<{
+  ok: boolean;
+  error?: string;
+  tempPassword?: string;
+  email?: string;
+}> {
+  const ctx = await verifyAdminCaller();
+  if ('error' in ctx) {
+    return { ok: false, error: ctx.error };
+  }
+  const { admin } = ctx;
+
+  const { data: targetUser } = await admin
+    .from('users')
+    .select('id, email, supabase_auth_id, is_active')
+    .eq('id', targetUserId)
+    .maybeSingle();
+
+  if (!targetUser || !targetUser.supabase_auth_id || !targetUser.is_active) {
+    return { ok: false, error: 'Target officer is not active or has no linked auth account.' };
+  }
+
+  const tempPassword = crypto.randomBytes(12).toString('base64url');
+  const { error: authErr } = await admin.auth.admin.updateUserById(
+    targetUser.supabase_auth_id,
+    { password: tempPassword }
+  );
+
+  if (authErr) {
+    return { ok: false, error: authErr.message };
+  }
+
+  // Setting must_change_password = true triggers trg_audit_users without ever logging tempPassword
+  const { error: updErr } = await admin
+    .from('users')
+    .update({ must_change_password: true })
+    .eq('id', targetUser.id);
+
+  if (updErr) {
+    return { ok: false, error: updErr.message };
+  }
+
+  return { ok: true, tempPassword, email: targetUser.email };
 }

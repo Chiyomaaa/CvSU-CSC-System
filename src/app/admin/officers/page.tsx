@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ShieldAlert, UserPlus } from 'lucide-react';
+import { KeyRound, ShieldAlert, UserPlus } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
 import { PermissionProfile, PositionType } from '@/lib/types';
-import { addOfficerAction } from './actions';
+import { addOfficerAction, resetTempPasswordAction } from './actions';
 
 const POSITIONS: PositionType[] = [
   'PRESIDENT',
@@ -41,7 +41,7 @@ const PROFILES: PermissionProfile[] = [
 ];
 
 export default function AddOfficerPage() {
-  const { committees, currentProfile, refresh } = useCsc();
+  const { committees, users, currentUser, currentProfile, refresh } = useCsc();
   const canManage = currentProfile === 'EXEC_BOARD' || currentProfile === 'STEWARD';
 
   const [studentNumber, setStudentNumber] = useState('');
@@ -232,10 +232,11 @@ export default function AddOfficerPage() {
           <input
             type="checkbox"
             checked={isSteward}
+            disabled={!currentUser.is_steward}
             onChange={(e) => setIsSteward(e.target.checked)}
-            className="rounded border-slate-300"
+            className="rounded border-slate-300 disabled:opacity-50"
           />
-          System Steward (`is_steward = true`)
+          System Steward (`is_steward = true` — Steward only)
         </label>
 
         <button
@@ -247,6 +248,44 @@ export default function AddOfficerPage() {
           {loading ? 'Provisioning...' : 'Create Officer Account'}
         </button>
       </form>
+
+      {/* Officers List with Reset Temporary Password */}
+      <div className="space-y-3">
+        <h2 className="text-lg font-semibold text-slate-900">Active Officers</h2>
+        <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
+          {users.map((u) => (
+            <div key={u.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+              <div>
+                <p className="font-medium text-slate-900">
+                  {u.first_name} {u.last_name}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {u.student_number} • {u.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={async () => {
+                  setLoading(true);
+                  setErrorMsg(null);
+                  setCreatedResult(null);
+                  const res = await resetTempPasswordAction(u.id);
+                  if (!res.ok) {
+                    setErrorMsg(res.error ?? 'Failed to reset temporary password.');
+                  } else if (res.tempPassword && res.email) {
+                    setCreatedResult({ email: res.email, tempPassword: res.tempPassword });
+                  }
+                  setLoading(false);
+                }}
+                className="inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <KeyRound className="h-3.5 w-3.5" /> Reset temporary password
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

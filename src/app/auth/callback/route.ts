@@ -16,6 +16,9 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/login?error=not_provisioned`);
   }
 
+  // Link verified auth user to public.users on first login
+  await supabase.rpc('link_verified_auth_user');
+
   // Server-side allowlist enforcement: user must be linked in public.users and active
   const { data: appUser } = await supabase
     .from('users')

@@ -11,12 +11,20 @@ Internal operations engine for the Computer Science Clique (CSC) built with **Ne
 2. **Environment variables**: Copy `.env.example` to `.env.local` and fill in your Supabase project values:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `NEXT_PUBLIC_SITE_URL` (`http://localhost:3001` locally; `https://cv-su-csc-system.vercel.app` in production)
+   - `SUPABASE_SERVICE_ROLE_KEY` (server-only, never `NEXT_PUBLIC_`)
 3. **Run database migrations & seed**:
    - In Supabase Studio SQL Editor (or via `supabase db push` / `psql`), run in order:
      1. `supabase/migrations/20261213175500_init.sql`
      2. `supabase/migrations/20261214075000_auth_user_emails.sql`
      3. `supabase/seed.sql`
 4. **Configure Supabase Auth (Invite-Only)**:
+   - **URL Configuration** (**Authentication → URL Configuration**):
+     - **Site URL**: `https://cv-su-csc-system.vercel.app`
+     - **Redirect URLs**:
+       - `https://cv-su-csc-system.vercel.app/**`
+       - `http://localhost:3001/**`
+   - **Magic Link Email Template**: Must include `{{ .Token }}` so users receive the 6-digit OTP code.
    - Disable public signups in **Authentication → Providers → Email**.
    - **Password** and **6-digit Email OTP** are the two login methods (Google OAuth is hidden behind `NEXT_PUBLIC_ENABLE_GOOGLE=false` by default). Email OTP is optional until Custom SMTP is configured.
    - **How to create a user**:

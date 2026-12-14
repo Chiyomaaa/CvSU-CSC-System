@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { isRateLimited, recordFailedAttempt } from '@/lib/rate-limit';
+import { getSiteUrl } from '@/lib/site-url';
 
 const GENERIC_MESSAGE = 'If this email is provisioned, a reset link has been sent.';
 
@@ -55,10 +56,9 @@ export async function POST(request: Request) {
   const linkedUser = (emailRow as { users?: { is_active: boolean; supabase_auth_id: string | null } } | null)?.users;
 
   if (linkedUser && linkedUser.is_active && linkedUser.supabase_auth_id) {
-    const origin = new URL(request.url).origin;
     const supabase = await createClient();
     const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-      redirectTo: `${origin}/reset-password`,
+      redirectTo: `${getSiteUrl()}/reset-password`,
     });
 
     if (error) {

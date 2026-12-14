@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Eye, EyeOff } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { getSiteUrl } from '@/lib/site-url';
 
 const INPUT_CLASS =
   'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-black placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900';
@@ -37,7 +38,7 @@ export default function LoginClient() {
     await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: `${getSiteUrl()}/auth/callback`,
         queryParams: { hd: 'cvsu.edu.ph' },
       },
     });
@@ -50,29 +51,39 @@ export default function LoginClient() {
     setLoading(true);
     setStatusMsg(null);
 
-    const res = await fetch('/api/auth/password-login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: email.trim().toLowerCase(),
-        password,
-        rememberMe,
-      }),
-    });
+    try {
+      const res = await fetch('/api/auth/password-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password,
+          rememberMe,
+        }),
+      });
 
-    const body = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      mustChangePassword?: boolean;
-    };
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        mustChangePassword?: boolean;
+      };
 
-    if (!res.ok) {
-      setStatusMsg(body.error ?? 'Invalid email or password.');
+      if (!res.ok) {
+        setStatusMsg(body.error ?? 'Unable to sign in right now. Please try again.');
+        setLoading(false);
+        return;
+      }
+
+      router.push(body.mustChangePassword ? '/reset-password' : '/dashboard');
+      router.refresh();
+    } catch {
+      const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+      setStatusMsg(
+        offline
+          ? 'No internet connection. Please check your network and try again.'
+          : 'Unable to reach the server. Please try again.'
+      );
       setLoading(false);
-      return;
     }
-
-    router.push(body.mustChangePassword ? '/reset-password' : '/dashboard');
-    router.refresh();
   };
 
   const handleSendOtp = async (e: React.FormEvent) => {
@@ -106,14 +117,16 @@ export default function LoginClient() {
     });
 
     if (error || !data.user) {
-      setStatusMsg(error?.message ?? 'Invalid code.');
+      setStatusMsg('Invalid or expired verification code.');
       setLoading(false);
       return;
     }
 
+    await supabase.rpc('link_verified_auth_user');
+
     const { data: appUser } = await supabase
       .from('users')
-      .select('id, is_active')
+      .select('id, is_active, must_change_password')
       .eq('supabase_auth_id', data.user.id)
       .maybeSingle();
 
@@ -124,7 +137,7 @@ export default function LoginClient() {
       return;
     }
 
-    router.push('/dashboard');
+    router.push(appUser.must_change_password ? '/reset-password' : '/dashboard');
     router.refresh();
   };
 
