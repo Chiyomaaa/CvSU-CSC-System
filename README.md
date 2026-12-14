@@ -17,7 +17,13 @@ Internal operations engine for the Computer Science Clique (CSC) built with **Ne
    - In Supabase Studio SQL Editor (or via `supabase db push` / `psql`), run in order:
      1. `supabase/migrations/20261213175500_init.sql`
      2. `supabase/migrations/20261214075000_auth_user_emails.sql`
-     3. `supabase/seed.sql`
+     3. `supabase/migrations/20261214092500_auth_rate_limits.sql`
+     4. `supabase/migrations/20261214093500_link_verified_auth_user_rpc.sql`
+     5. `supabase/migrations/20261214095500_must_change_password_and_admin_audit.sql`
+     6. `supabase/migrations/20261214095800_login_failures.sql`
+     7. `supabase/migrations/20261214100500_harden_users_update_and_audit.sql`
+     8. `supabase/migrations/20261214101000_users_column_level_update.sql`
+     9. `supabase/seed.sql`
 4. **Configure Supabase Auth (Invite-Only)**:
    - **URL Configuration** (**Authentication → URL Configuration**):
      - **Site URL**: `https://cv-su-csc-system.vercel.app`
@@ -28,8 +34,7 @@ Internal operations engine for the Computer Science Clique (CSC) built with **Ne
    - Disable public signups in **Authentication → Providers → Email**.
    - **Password** and **6-digit Email OTP** are the two login methods (Google OAuth is hidden behind `NEXT_PUBLIC_ENABLE_GOOGLE=false` by default). Email OTP is optional until Custom SMTP is configured.
    - **How to create a user**:
-     1. Insert the officer into `public.users`, `public.user_emails` (`kind`: `'school'` or `'personal'`), and `public.term_role_assignments`.
-     2. In **Supabase Studio → Authentication → Users → Add user**, create the auth user with their email and initial password (auto-confirm email).
+     - Use the **Add Officer** page (`/admin/officers`, available to `EXEC_BOARD` and System Stewards), which creates the auth account with a temporary password, `public.users`, `public.user_emails`, and `public.term_role_assignments` in one step.
    - **How to reset a password**:
      - **Self-service (invite-only safe)**: Visit `/forgot-password`. Only active, provisioned emails in `user_emails` receive a reset link (requires `SUPABASE_SERVICE_ROLE_KEY` on the server and Custom SMTP). Add these **Redirect URLs** in **Supabase Studio → Authentication → URL Configuration**:
        - `http://localhost:3000/reset-password`
@@ -71,6 +76,8 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/02_auth_tests.sql
 Set these in **Vercel Project Settings → Environment Variables** (Production & Preview):
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `NEXT_PUBLIC_SITE_URL` (`https://cv-su-csc-system.vercel.app`)
+- `SUPABASE_SERVICE_ROLE_KEY` (Server-only, required for Add Officer, Reset Temp Password, Rate Limiting, and Forgot Password)
 
 ## 6. Backups & Restore
 
