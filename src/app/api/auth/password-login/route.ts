@@ -23,6 +23,7 @@ export async function POST(request: Request) {
 
   const { limited, retryAfterMinutes } = await isRateLimited(rateKey);
   if (limited) {
+    console.warn(`[password-login] Rate limited for ${normalizedEmail} from ${ip}`);
     return NextResponse.json(
       {
         error: `Too many failed login attempts. Please try again in ${retryAfterMinutes} minute${
@@ -61,11 +62,24 @@ export async function POST(request: Request) {
   });
 
   if (error || !data.user) {
+    console.warn(`[password-login] Auth failed for ${normalizedEmail}: ${error?.message ?? 'no user'}`);
     await recordFailedAttempt(rateKey);
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
-  // Enforce allowlist server-side: user must be linked (via verified email trigger) and active
+  // Link verified auth user to public.users on first login (SECURITY DEFINER RPC)
+  const { data: linkedUserId, error: linkError } = await supabase.rpc('link_verified_auth_user');
+  if (linkError || !linkedUserId) {
+    console.warn(
+      `[password-login] Allowlist/linking failed for ${normalizedEmail} (auth_id=${data.user.id}): ${
+        linkError?.message ?? 'no active user_emails match or email unverified'
+      }`
+    );
+    await supabase.auth.signOut();
+    await recordFailedAttempt(rateKey);
+    return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
+  }
+
   const { data: appUser } = await supabase
     .from('users')
     .select('id, is_active')
@@ -73,12 +87,14 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (!appUser || !appUser.is_active) {
+    console.warn(
+      `[password-login] User row missing or inactive for ${normalizedEmail} (auth_id=${data.user.id})`
+    );
     await supabase.auth.signOut();
     await recordFailedAttempt(rateKey);
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
-  // Successful login: clear any prior failed-attempt count
   await clearRateLimit(rateKey);
   return NextResponse.json({ ok: true });
 }
