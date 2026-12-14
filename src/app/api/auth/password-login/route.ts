@@ -1,12 +1,50 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { clearRateLimit, isRateLimited, recordFailedAttempt } from '@/lib/rate-limit';
 
-const GENERIC_ERROR = 'Invalid email or password.';
 const THIRTY_DAYS_SECONDS = 60 * 60 * 24 * 30;
 
+function makeRefCode(): string {
+  return crypto.randomBytes(2).toString('hex').toUpperCase();
+}
+
+function hashEmail(email: string): string {
+  return crypto.createHash('sha256').update(email).digest('hex');
+}
+
+async function recordFailure(
+  refCode: string,
+  email: string,
+  ip: string,
+  reason:
+    | 'bad_password'
+    | 'no_auth_user'
+    | 'not_in_allowlist'
+    | 'profile_inactive'
+    | 'no_active_role'
+    | 'link_failed'
+    | 'rate_limited'
+    | 'other'
+) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return;
+  const admin = createAdminClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  await admin.rpc('log_login_failure', {
+    p_ref_code: refCode,
+    p_email_hash: hashEmail(email),
+    p_ip: ip,
+    p_reason: reason,
+  });
+}
+
 export async function POST(request: Request) {
+  const refCode = makeRefCode();
   const ip =
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
     request.headers.get('x-real-ip') ??
@@ -23,12 +61,12 @@ export async function POST(request: Request) {
 
   const { limited, retryAfterMinutes } = await isRateLimited(rateKey);
   if (limited) {
-    console.warn(`[password-login] Rate limited for ${normalizedEmail} from ${ip}`);
+    await recordFailure(refCode, normalizedEmail, ip, 'rate_limited');
     return NextResponse.json(
       {
         error: `Too many failed login attempts. Please try again in ${retryAfterMinutes} minute${
           retryAfterMinutes === 1 ? '' : 's'
-        }.`,
+        }. (Ref: ${refCode})`,
       },
       { status: 429 }
     );
@@ -36,7 +74,11 @@ export async function POST(request: Request) {
 
   if (!normalizedEmail || !password) {
     await recordFailedAttempt(rateKey);
-    return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
+    await recordFailure(refCode, normalizedEmail, ip, 'bad_password');
+    return NextResponse.json(
+      { error: `Invalid email or password. (Ref: ${refCode})` },
+      { status: 401 }
+    );
   }
 
   const cookieStore = await cookies();
@@ -62,39 +104,81 @@ export async function POST(request: Request) {
   });
 
   if (error || !data.user) {
-    console.warn(`[password-login] Auth failed for ${normalizedEmail}: ${error?.message ?? 'no user'}`);
     await recordFailedAttempt(rateKey);
-    return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
+    await recordFailure(refCode, normalizedEmail, ip, 'bad_password');
+    return NextResponse.json(
+      { error: `Invalid email or password. (Ref: ${refCode})` },
+      { status: 401 }
+    );
   }
 
-  // Link verified auth user to public.users on first login (SECURITY DEFINER RPC)
+  // Password was CORRECT; check allowlist/linking/profile/role
   const { data: linkedUserId, error: linkError } = await supabase.rpc('link_verified_auth_user');
   if (linkError || !linkedUserId) {
-    console.warn(
-      `[password-login] Allowlist/linking failed for ${normalizedEmail} (auth_id=${data.user.id}): ${
-        linkError?.message ?? 'no active user_emails match or email unverified'
-      }`
-    );
     await supabase.auth.signOut();
     await recordFailedAttempt(rateKey);
-    return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
+    await recordFailure(
+      refCode,
+      normalizedEmail,
+      ip,
+      linkError ? 'link_failed' : 'not_in_allowlist'
+    );
+    return NextResponse.json(
+      {
+        error: `Your account is signed in but not fully set up. Contact an admin and quote Ref: ${refCode}`,
+      },
+      { status: 403 }
+    );
   }
 
   const { data: appUser } = await supabase
     .from('users')
-    .select('id, is_active')
+    .select('id, is_active, is_steward, must_change_password')
     .eq('supabase_auth_id', data.user.id)
     .maybeSingle();
 
   if (!appUser || !appUser.is_active) {
-    console.warn(
-      `[password-login] User row missing or inactive for ${normalizedEmail} (auth_id=${data.user.id})`
-    );
     await supabase.auth.signOut();
     await recordFailedAttempt(rateKey);
-    return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
+    await recordFailure(refCode, normalizedEmail, ip, 'profile_inactive');
+    return NextResponse.json(
+      {
+        error: `Your account is signed in but not fully set up. Contact an admin and quote Ref: ${refCode}`,
+      },
+      { status: 403 }
+    );
+  }
+
+  if (!appUser.is_steward) {
+    const { data: activeTerm } = await supabase
+      .from('academic_terms')
+      .select('id')
+      .eq('is_active', true)
+      .maybeSingle();
+
+    const { data: roleRow } = activeTerm
+      ? await supabase
+          .from('term_role_assignments')
+          .select('id')
+          .eq('academic_term_id', activeTerm.id)
+          .eq('user_id', appUser.id)
+          .limit(1)
+          .maybeSingle()
+      : { data: null };
+
+    if (!roleRow) {
+      await supabase.auth.signOut();
+      await recordFailedAttempt(rateKey);
+      await recordFailure(refCode, normalizedEmail, ip, 'no_active_role');
+      return NextResponse.json(
+        {
+          error: `Your account is signed in but not fully set up. Contact an admin and quote Ref: ${refCode}`,
+        },
+        { status: 403 }
+      );
+    }
   }
 
   await clearRateLimit(rateKey);
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, mustChangePassword: Boolean(appUser.must_change_password) });
 }

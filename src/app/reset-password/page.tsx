@@ -40,6 +40,16 @@ export default function ResetPasswordPage() {
       return;
     }
 
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      await supabase
+        .from('users')
+        .update({ must_change_password: false })
+        .eq('supabase_auth_id', user.id);
+    }
+
     // Sign out all other sessions after password change
     await supabase.auth.signOut({ scope: 'others' });
     router.push('/dashboard');

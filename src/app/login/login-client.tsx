@@ -60,14 +60,18 @@ export default function LoginClient() {
       }),
     });
 
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      mustChangePassword?: boolean;
+    };
+
     if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
       setStatusMsg(body.error ?? 'Invalid email or password.');
       setLoading(false);
       return;
     }
 
-    router.push('/dashboard');
+    router.push(body.mustChangePassword ? '/reset-password' : '/dashboard');
     router.refresh();
   };
 

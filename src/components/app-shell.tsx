@@ -221,6 +221,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link href="/admin/terms" className={navLinkClass('/admin/terms')}>
                 <Settings className="h-4 w-4" /> Term Administration
               </Link>
+              {canViewAudit && (
+                <>
+                  <Link href="/admin/officers" className={navLinkClass('/admin/officers')}>
+                    <Users className="h-4 w-4" /> Add Officer
+                  </Link>
+                  <Link href="/admin/login-failures" className={navLinkClass('/admin/login-failures')}>
+                    <ShieldAlert className="h-4 w-4" /> Login Diagnostics
+                  </Link>
+                </>
+              )}
             </nav>
           </div>
 
