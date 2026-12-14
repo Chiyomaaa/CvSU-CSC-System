@@ -420,6 +420,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link href="/secretariat/attendance" className={navLinkClass('/secretariat/attendance')}>
                 <Users className="h-4 w-4" /> Attendance Records
               </Link>
+              <Link href="/bulletins" className={navLinkClass('/bulletins')}>
+                <Bell className="h-4 w-4" /> Bulletins
+              </Link>
+              <Link href="/grievances" className={navLinkClass('/grievances')}>
+                <ShieldAlert className="h-4 w-4" /> Grievances
+              </Link>
+              <Link href="/partners" className={navLinkClass('/partners')}>
+                <Users className="h-4 w-4" /> Partners
+              </Link>
               {canViewAudit && (
                 <Link href="/audit" className={navLinkClass('/audit')}>
                   <History className="h-4 w-4" /> Immutable Audit Log

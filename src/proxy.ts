@@ -45,6 +45,7 @@ export async function proxy(request: NextRequest) {
     request.nextUrl.pathname.startsWith('/forgot-password') ||
     request.nextUrl.pathname.startsWith('/reset-password') ||
     request.nextUrl.pathname.startsWith('/checkin/') ||
+    request.nextUrl.pathname.startsWith('/verify/') ||
     request.nextUrl.pathname.startsWith('/auth/callback') ||
     request.nextUrl.pathname.startsWith('/api/auth/') ||
     request.nextUrl.pathname.startsWith('/api/events/');
