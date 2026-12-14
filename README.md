@@ -93,3 +93,11 @@ Set these in **Vercel Project Settings → Environment Variables** (Production &
   openssl enc -d -aes-256-cbc -pbkdf2 -in csc_backup_YYYYMMDD_HHMMSS.dump.enc -out restore.dump -pass env:BACKUP_ENCRYPTION_KEY
   pg_restore --no-owner --no-acl -d "$SUPABASE_DB_URL" restore.dump
   ```
+
+## Phase 1.6: UI system and responsiveness (partial)
+- Responsive shell: phone/tablet drawer with backdrop, Escape to close, closes on navigation. Touch targets 44px on coarse pointers.
+- Skip-to-content link, visible focus rings, reduced-motion support, print styles.
+- `src/components/ui/`: `Skeleton`, `PageSkeleton`, `EmptyState`, `PageHeader`, `StatusChip`.
+- `DataTable`: stacked labelled cards below `md`, table from `md` up.
+- Smoke test: start app, then `PORT=3001 node tests/ui/responsive-smoke.mjs`. Screenshots go to `tests/ui/screenshots/`.
+- Not yet: dark mode, Button/Input/Dialog components, form sticky bar, dashboard charts, Lighthouse, data-page tests with logged-in data.
