@@ -18,8 +18,15 @@ Internal operations engine for the Computer Science Clique (CSC) built with **Ne
      3. `supabase/seed.sql`
 4. **Configure Supabase Auth (Invite-Only)**:
    - Disable public signups in **Authentication → Providers → Email**.
-   - Enable **Google OAuth** (restricted to `@cvsu.edu.ph`).
-   - **Custom SMTP (Required before production)**: Configure a custom SMTP provider in **Authentication → SMTP Settings** so 6-digit Email OTP codes for personal emails are delivered reliably without hitting Supabase's built-in rate limits.
+   - **6-digit Email OTP** is the active sign-in method for both school and personal emails (Google OAuth is hidden behind `NEXT_PUBLIC_ENABLE_GOOGLE=false` by default).
+   - **Custom SMTP (Required before production)**: Supabase's built-in email sender is strictly rate-limited and **not enough for production**. Configure custom SMTP in **Authentication → SMTP Settings** using a Gmail App Password:
+     1. Enable **2-Step Verification** on the organization's Google/Gmail account.
+     2. Create an **App Password** (Google Account → Security → App passwords).
+     3. In Supabase **SMTP Settings**, enable Custom SMTP with:
+        - **Host**: `smtp.gmail.com`
+        - **Port**: `465` (SSL) or `587` (TLS)
+        - **Username**: your Gmail address
+        - **Password**: the 16-character App Password
    - Provision officers in `public.users` and `public.user_emails` (`kind`: `'school'` or `'personal'`).
 
 ## 2. Roles & Access Control

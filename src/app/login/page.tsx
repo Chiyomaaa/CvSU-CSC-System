@@ -19,6 +19,8 @@ export default function LoginPage() {
   );
   const [loading, setLoading] = useState(false);
 
+  const enableGoogle = process.env.NEXT_PUBLIC_ENABLE_GOOGLE === 'true';
+
   const handleGoogleLogin = async () => {
     const supabase = createClient();
     if (!supabase) return;
@@ -40,17 +42,14 @@ export default function LoginPage() {
     setLoading(true);
     setStatusMsg(null);
 
-    const { error } = await supabase.auth.signInWithOtp({
+    await supabase.auth.signInWithOtp({
       email: email.trim().toLowerCase(),
       options: { shouldCreateUser: false },
     });
 
-    if (error) {
-      setStatusMsg(error.message);
-    } else {
-      setOtpSent(true);
-      setStatusMsg('A 6-digit verification code has been sent to your email.');
-    }
+    // Always show a generic message so the login page cannot be used to enumerate allowlisted emails.
+    setOtpSent(true);
+    setStatusMsg('If that email is provisioned in CSC, a 6-digit verification code has been sent.');
     setLoading(false);
   };
 
@@ -101,7 +100,7 @@ export default function LoginPage() {
             Computer Science Clique
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Invite-only internal operations system. Sign in with your provisioned @cvsu.edu.ph Google account or personal email OTP.
+            Invite-only internal operations system. Sign in with a 6-digit code sent to your provisioned school or personal email.
           </p>
         </div>
 
@@ -111,20 +110,24 @@ export default function LoginPage() {
           </div>
         )}
 
-        <button
-          type="button"
-          disabled={loading}
-          onClick={handleGoogleLogin}
-          className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-        >
-          Sign in with Google (@cvsu.edu.ph)
-        </button>
+        {enableGoogle && (
+          <>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleGoogleLogin}
+              className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              Sign in with Google (@cvsu.edu.ph)
+            </button>
 
-        <div className="relative flex items-center py-1">
-          <div className="grow border-t border-slate-200" />
-          <span className="mx-3 text-[11px] uppercase text-slate-400">or Email OTP</span>
-          <div className="grow border-t border-slate-200" />
-        </div>
+            <div className="relative flex items-center py-1">
+              <div className="grow border-t border-slate-200" />
+              <span className="mx-3 text-[11px] uppercase text-slate-400">or Email OTP</span>
+              <div className="grow border-t border-slate-200" />
+            </div>
+          </>
+        )}
 
         {!otpSent ? (
           <form onSubmit={handleSendOtp} className="space-y-3">
