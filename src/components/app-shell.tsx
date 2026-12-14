@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -49,6 +49,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
+  // Escape closes the phone/tablet drawer.
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileNavOpen]);
+
   if (
     pathname.startsWith('/login') ||
     pathname.startsWith('/forgot-password') ||
@@ -70,7 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const navLinkClass = (href: string) => {
     const active = pathname === href || pathname.startsWith(href + '/');
-    return `flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+    return `flex min-h-[44px] items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors lg:min-h-0 ${
       active
         ? 'bg-slate-900 text-white'
         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -102,14 +112,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-4 py-2.5 print:hidden">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-3 py-2.5 sm:px-4 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
-              aria-label="Toggle navigation"
+              aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'}
+              aria-expanded={mobileNavOpen}
+              aria-controls="app-sidebar"
               onClick={() => setMobileNavOpen((prev) => !prev)}
-              className="lg:hidden rounded-md border border-slate-200 p-1.5 text-slate-700 hover:bg-slate-100"
+              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:bg-slate-100 sm:h-9 sm:w-9"
             >
               {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -117,21 +129,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="inline-flex h-7 w-7 items-center justify-center rounded bg-slate-900 text-xs font-mono text-white">
                 CSC
               </span>
-              <span className="hidden sm:inline">Computer Science Clique</span>
+              <span className="hidden md:inline">Computer Science Clique</span>
             </Link>
 
             <div className="h-5 w-px bg-slate-200" />
 
             {/* Academic Term Selector */}
-            <div className="flex items-center gap-2">
-              <label htmlFor="term-select" className="text-xs font-medium text-slate-500">
+            <div className="flex min-w-0 items-center gap-2">
+              <label htmlFor="term-select" className="hidden text-xs font-medium text-slate-500 sm:inline">
                 Term:
               </label>
               <select
                 id="term-select"
+                aria-label="Academic term"
                 value={activeTerm.id}
                 onChange={(e) => setActiveTermId(e.target.value)}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800"
+                className="max-w-[10rem] truncate rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 sm:max-w-none"
               >
                 {terms.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -147,7 +160,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             {/* Quick Search */}
             <div className="relative hidden md:block">
               <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -182,8 +195,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 aria-label="Notifications"
+                aria-expanded={notifOpen}
                 onClick={() => setNotifOpen((prev) => !prev)}
-                className="relative rounded-md border border-slate-200 bg-slate-50 p-1.5 text-slate-700 hover:bg-slate-100"
+                className="relative inline-flex h-11 w-11 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 sm:h-9 sm:w-9"
               >
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
@@ -193,7 +207,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 )}
               </button>
               {notifOpen && (
-                <div className="absolute right-0 mt-1 w-80 rounded-md border border-slate-200 bg-white shadow-lg z-40">
+                <div className="fixed inset-x-3 top-14 z-40 rounded-md border sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-1 sm:w-80 border border-slate-200 bg-white shadow-lg z-40">
                   <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
                     <span className="text-xs font-semibold text-slate-900">Notifications</span>
                     {unreadCount > 0 && (
@@ -237,17 +251,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* Authenticated User & Sign Out */}
-            <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1">
-              <span className="text-xs font-semibold text-slate-800">
+            <div className="flex min-w-0 items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1">
+              <span className="hidden truncate text-xs font-semibold text-slate-800 sm:inline">
                 {currentUser.first_name} {currentUser.last_name}
               </span>
-              <span className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+              <span className="hidden rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700 md:inline">
                 {(currentAssignment as { position?: string } | undefined)?.position ?? currentProfile}
               </span>
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="ml-1 text-[11px] font-medium text-slate-500 hover:text-slate-900"
+                className="ml-1 min-h-[44px] px-1 text-[11px] font-medium text-slate-500 hover:text-slate-900 sm:min-h-0"
               >
                 Sign out
               </button>
@@ -258,11 +272,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex flex-1">
         {/* Sidebar */}
+        {mobileNavOpen && (
+          <button
+            type="button"
+            aria-label="Close navigation"
+            onClick={() => setMobileNavOpen(false)}
+            className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden"
+          />
+        )}
         <aside
+          id="app-sidebar"
+          aria-label="Main navigation"
+          onClick={(e) => {
+            // Following a link closes the drawer on phones and tablets.
+            if ((e.target as HTMLElement).closest('a')) setMobileNavOpen(false);
+          }}
           className={`w-64 shrink-0 border-r border-slate-200 bg-white p-4 space-y-6 print:hidden ${
-            mobileNavOpen ? 'block fixed inset-y-12 left-0 z-30 overflow-y-auto shadow-xl' : 'hidden lg:block'
+            mobileNavOpen
+              ? 'fixed inset-y-0 left-0 z-40 block h-dvh w-72 max-w-[85vw] overflow-y-auto shadow-xl'
+              : 'hidden lg:block'
           }`}
         >
+          <div className="flex items-center justify-between lg:hidden">
+            <span className="text-sm font-semibold text-slate-900">Navigation</span>
+            <button
+              type="button"
+              aria-label="Close navigation"
+              onClick={() => setMobileNavOpen(false)}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
           {/* EXECUTION ZONE */}
           <div>
             <p className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
@@ -373,7 +414,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </aside>
 
         {/* Main Workspace */}
-        <main className="flex-1 p-6 max-w-7xl mx-auto w-full">{children}</main>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 p-4 sm:p-6 max-w-7xl mx-auto w-full focus:outline-none">
+          {children}
+        </main>
       </div>
     </div>
   );

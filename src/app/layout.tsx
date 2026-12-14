@@ -22,6 +22,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="font-sans antialiased">
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
         <CscProvider>
           <Suspense fallback={null}>
             <AppShell>{children}</AppShell>

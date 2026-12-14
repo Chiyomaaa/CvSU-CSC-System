@@ -62,11 +62,35 @@ export function DataTable<T>({
             setPage(1);
           }}
           placeholder={searchPlaceholder}
-          className="w-full max-w-xs rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-black"
+          aria-label={searchPlaceholder}
+          className="w-full max-w-xs min-h-[44px] rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-black md:min-h-0"
         />
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      {/* Phones: stacked cards with labels (UI-7). */}
+      <div className="space-y-3 md:hidden">
+        {paged.length === 0 ? (
+          <p className="rounded-lg border border-slate-200 bg-white px-4 py-6 text-center text-sm text-slate-600">
+            No records found.
+          </p>
+        ) : (
+          paged.map((row, idx) => (
+            <div key={idx} className="rounded-lg border border-slate-200 bg-white p-4">
+              <dl className="space-y-2 text-sm">
+                {columns.map((col) => (
+                  <div key={col.key} className="flex flex-col gap-0.5">
+                    <dt className="text-xs font-semibold uppercase text-slate-500">{col.label}</dt>
+                    <dd className="min-w-0 break-words text-slate-900">{col.render(row)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Tablet and up: real table, scrollable inside its own region if needed. */}
+      <div className="hidden overflow-x-auto rounded-lg border border-slate-200 bg-white md:block">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
             <tr>
@@ -81,7 +105,8 @@ export function DataTable<T>({
                       setSortAsc(true);
                     }
                   }}
-                  className={`px-4 py-3 ${col.sortValue ? 'cursor-pointer hover:text-slate-800' : ''}`}
+                  aria-sort={sortKey === col.key ? (sortAsc ? 'ascending' : 'descending') : undefined}
+                  className={`px-4 py-3 ${col.sortValue ? 'cursor-pointer select-none hover:text-slate-800' : ''}`}
                 >
                   {col.label}
                   {sortKey === col.key ? (sortAsc ? ' ▲' : ' ▼') : ''}
