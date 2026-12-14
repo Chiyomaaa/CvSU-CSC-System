@@ -139,8 +139,35 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    let active = true;
+    fetchWorkspaceData().then((data) => {
+      if (!active) return;
+      setTerms(data.terms);
+      setUsers(data.users);
+      setCurrentUser(data.currentUser ?? FALLBACK_USER);
+      setCommittees(data.committees);
+      setRoleAssignments(data.roleAssignments);
+      setObjectives(data.objectives);
+      setDeliverables(data.deliverables);
+      setTasks(data.tasks);
+      setEvents(data.events);
+      setRunningPapers(data.runningPapers);
+      setMeetingMinutes(data.meetingMinutes);
+      setAttendance(data.attendance);
+      setFinanceLedger(data.financeLedger);
+      setOrgAssets(data.orgAssets);
+      setCustodyLogs(data.custodyLogs);
+      setAuditLogs(data.auditLogs);
+      setActiveTermId((prev) => {
+        if (prev && data.terms.some((t) => t.id === prev)) return prev;
+        return data.terms.find((t) => t.is_active)?.id ?? data.terms[0]?.id ?? '';
+      });
+      setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const activeTerm = useMemo(
     () => terms.find((t) => t.id === activeTermId) ?? terms[0] ?? FALLBACK_TERM,

@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Computer Science Clique (CSC) Organization System
 
-## Getting Started
+Internal operations engine for the Computer Science Clique (CSC) built with **Next.js 16 (App Router, TypeScript, Tailwind CSS 4)** and **Supabase (PostgreSQL, Auth, RLS)**.
 
-First, run the development server:
+## 1. Prerequisites & Setup
 
+1. **Install dependencies**:
+   ```bash
+   npm install
+   ```
+2. **Environment variables**: Copy `.env.example` to `.env.local` and fill in your Supabase project values:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+3. **Run database migrations & seed**:
+   - In Supabase Studio SQL Editor (or via `supabase db push` / `psql`), run in order:
+     1. `supabase/migrations/20261213175500_init.sql`
+     2. `supabase/migrations/20261214075000_auth_user_emails.sql`
+     3. `supabase/seed.sql`
+4. **Configure Supabase Auth (Invite-Only)**:
+   - Disable public signups in **Authentication → Providers → Email**.
+   - Enable **Google OAuth** (restricted to `@cvsu.edu.ph`).
+   - **Custom SMTP (Required before production)**: Configure a custom SMTP provider in **Authentication → SMTP Settings** so 6-digit Email OTP codes for personal emails are delivered reliably without hitting Supabase's built-in rate limits.
+   - Provision officers in `public.users` and `public.user_emails` (`kind`: `'school'` or `'personal'`).
+
+## 2. Roles & Access Control
+
+- **Single-org, term-scoped RBAC**: Roles are assigned per academic term in `term_role_assignments` (`EXEC_BOARD`, `COMMITTEE_LEAD`, `CREATIVE_STAFF`, `SECRETARIAT`, `FINANCE_STAFF`, `AFFAIRS_STAFF`) with specific `position` enums (`PRESIDENT`, `SECRETARY`, `TREASURER`, `AUDITOR`, etc.).
+- **System Steward** (`users.is_steward = TRUE`): Global read-only visibility and term freeze administration.
+- **RLS & State-Machine Triggers**: All tables have RLS enabled (`TO authenticated` only; `anon` has zero privileges).
+
+## 3. Approval Workflows
+
+- **Tasks**: `TODO` → `IN_PROGRESS` → `FOR_REVIEW` (requires `https://drive.google.com/` or `https://docs.google.com/` proof URL) → `VERIFIED` (Lead/Exec sign-off; assignee cannot verify their own task).
+- **Deliverables**: `VERIFIED` requires 100% task readiness, a valid `final_artifact_url`, and `EXEC_BOARD` sign-off.
+- **Running Papers**: `DRAFT` → `FOR_SEC_REVIEW` → `FOR_EXEC_SIGN` → `APPROVED` (submitter cannot approve their own paper; `NEEDS_REVISION` requires remarks).
+- **Events**: `DRAFT` → `SCHEDULED` is blocked unless an `ACTIVITY_PROPOSAL` for that event is `APPROVED`.
+- **Finance Ledger**: Separation of duties — recorder, `TREASURER` approver, and `AUDITOR` settler must be three distinct users.
+
+## 4. Running SQL Tests
+
+Run inside a transaction that rolls back cleanly:
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/01_security_and_state_machine_tests.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/02_auth_tests.sql
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 5. Vercel Environment Variables
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Set these in **Vercel Project Settings → Environment Variables** (Production & Preview):
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 6. Backups & Restore
 
-## Learn More
+> **Note**: The Supabase Free Tier has **no automatic daily backups** and **may pause after 7 days of inactivity**.
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- A weekly GitHub Action (`.github/workflows/db-backup.yml`) runs `pg_dump`, encrypts the dump with AES-256-CBC, and stores it as a 30-day artifact.
+- **Required GitHub Secrets**: `SUPABASE_DB_URL` and `BACKUP_ENCRYPTION_KEY`.
+- **Restore**:
+  ```bash
+  openssl enc -d -aes-256-cbc -pbkdf2 -in csc_backup_YYYYMMDD_HHMMSS.dump.enc -out restore.dump -pass env:BACKUP_ENCRYPTION_KEY
+  pg_restore --no-owner --no-acl -d "$SUPABASE_DB_URL" restore.dump
+  ```

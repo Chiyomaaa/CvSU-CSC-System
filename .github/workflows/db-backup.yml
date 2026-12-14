@@ -1,0 +1,30 @@
+name: Weekly Encrypted Database Backup
+
+on:
+  schedule:
+    - cron: '0 2 * * 0' # Every Sunday at 02:00 UTC
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Run pg_dump and encrypt
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          TIMESTAMP=$(date -u +%Y%m%d_%H%M%S)
+          pg_dump "$SUPABASE_DB_URL" --no-owner --no-acl -F c -f "csc_backup_${TIMESTAMP}.dump"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -in "csc_backup_${TIMESTAMP}.dump" -out "csc_backup_${TIMESTAMP}.dump.enc" -pass env:BACKUP_ENCRYPTION_KEY
+          rm -f "csc_backup_${TIMESTAMP}.dump"
+
+      - name: Upload encrypted backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: csc-db-backup-${{ github.run_number }}
+          path: '*.dump.enc'
+          retention-days: 30
