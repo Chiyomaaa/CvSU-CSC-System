@@ -35,12 +35,27 @@ export async function addOfficerAction(input: AddOfficerInput): Promise<{
 
   const { data: caller } = await supabase
     .from('users')
-    .select('id, is_steward, is_active')
+    .select('id, is_steward, is_active, must_change_password')
     .eq('supabase_auth_id', authUser.id)
     .maybeSingle();
 
   if (!caller || !caller.is_active) {
     return { ok: false, error: 'Unauthorized.' };
+  }
+  if (caller.must_change_password) {
+    return { ok: false, error: 'You must change your temporary password before performing admin actions.' };
+  }
+
+  if ((input.profile === 'EXEC_BOARD' || input.is_steward) && !caller.is_steward) {
+    return { ok: false, error: 'Only System Stewards can grant EXEC_BOARD or steward status.' };
+  }
+
+  const EXEC_POSITIONS: PositionType[] = ['PRESIDENT', 'VP_INTERNAL', 'VP_EXTERNAL', 'SECRETARY', 'TREASURER', 'AUDITOR'];
+  if (input.profile === 'EXEC_BOARD' && !EXEC_POSITIONS.includes(input.position)) {
+    return { ok: false, error: 'Invalid position for EXEC_BOARD profile.' };
+  }
+  if (!/^[A-Za-z0-9-]+$/.test(input.student_number.trim())) {
+    return { ok: false, error: 'Invalid student_number format.' };
   }
 
   const { data: activeTerm } = await supabase
@@ -121,6 +136,8 @@ export async function addOfficerAction(input: AddOfficerInput): Promise<{
   });
 
   if (emailErr) {
+    await admin.from('users').delete().eq('id', newUser.id);
+    await admin.auth.admin.deleteUser(createdAuth.user.id);
     return { ok: false, error: emailErr.message };
   }
 
@@ -134,6 +151,8 @@ export async function addOfficerAction(input: AddOfficerInput): Promise<{
   });
 
   if (roleErr) {
+    await admin.from('users').delete().eq('id', newUser.id);
+    await admin.auth.admin.deleteUser(createdAuth.user.id);
     return { ok: false, error: roleErr.message };
   }
 

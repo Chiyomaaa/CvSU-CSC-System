@@ -59,6 +59,24 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(dashUrl);
   }
 
+  if (
+    user &&
+    !request.nextUrl.pathname.startsWith('/reset-password') &&
+    !request.nextUrl.pathname.startsWith('/api/auth/')
+  ) {
+    const { data: appUser } = await supabase
+      .from('users')
+      .select('must_change_password')
+      .eq('supabase_auth_id', user.id)
+      .maybeSingle();
+
+    if (appUser?.must_change_password) {
+      const resetUrl = request.nextUrl.clone();
+      resetUrl.pathname = '/reset-password';
+      return NextResponse.redirect(resetUrl);
+    }
+  }
+
   return supabaseResponse;
 }
 

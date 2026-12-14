@@ -10,6 +10,7 @@ const INPUT_CLASS =
 
 export default function ResetPasswordPage() {
   const router = useRouter();
+  const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -22,6 +23,10 @@ export default function ResetPasswordPage() {
 
     if (password.length < 12) {
       setErrorMsg('Password must be at least 12 characters.');
+      return;
+    }
+    if (currentPassword && password === currentPassword) {
+      setErrorMsg('New password must differ from your temporary password.');
       return;
     }
     if (password !== confirm) {
@@ -73,6 +78,14 @@ export default function ResetPasswordPage() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-3">
+          <input
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="Current / temporary password (if rotating)"
+            className={INPUT_CLASS}
+          />
           <div className="relative">
             <input
               type={showPassword ? 'text' : 'password'}
