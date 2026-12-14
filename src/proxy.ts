@@ -1,6 +1,8 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
+const THIRTY_DAYS_SECONDS = 60 * 60 * 24 * 30;
+
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
@@ -10,6 +12,8 @@ export async function proxy(request: NextRequest) {
     return supabaseResponse;
   }
 
+  const rememberMe = request.cookies.get('csc_remember_me')?.value === '1';
+
   const supabase = createServerClient(url, anonKey, {
     cookies: {
       getAll() {
@@ -18,9 +22,16 @@ export async function proxy(request: NextRequest) {
       setAll(cookiesToSet) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
         supabaseResponse = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options)
-        );
+        cookiesToSet.forEach(({ name, value, options }) => {
+          const nextOptions = { ...options };
+          if (rememberMe) {
+            nextOptions.maxAge = THIRTY_DAYS_SECONDS;
+          } else {
+            delete nextOptions.maxAge;
+            delete nextOptions.expires;
+          }
+          supabaseResponse.cookies.set(name, value, nextOptions);
+        });
       },
     },
   });
@@ -31,7 +42,10 @@ export async function proxy(request: NextRequest) {
 
   const isPublicPath =
     request.nextUrl.pathname.startsWith('/login') ||
-    request.nextUrl.pathname.startsWith('/auth/callback');
+    request.nextUrl.pathname.startsWith('/forgot-password') ||
+    request.nextUrl.pathname.startsWith('/reset-password') ||
+    request.nextUrl.pathname.startsWith('/auth/callback') ||
+    request.nextUrl.pathname.startsWith('/api/auth/');
 
   if (!user && !isPublicPath) {
     const loginUrl = request.nextUrl.clone();

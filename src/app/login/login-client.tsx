@@ -1,8 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
+import { Eye, EyeOff } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+
+const INPUT_CLASS =
+  'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900';
 
 export default function LoginClient() {
   const searchParams = useSearchParams();
@@ -12,6 +17,8 @@ export default function LoginClient() {
   const [method, setMethod] = useState<'password' | 'otp'>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(
@@ -46,7 +53,11 @@ export default function LoginClient() {
     const res = await fetch('/api/auth/password-login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+        password,
+        rememberMe,
+      }),
     });
 
     if (!res.ok) {
@@ -167,19 +178,56 @@ export default function LoginClient() {
             <input
               type="email"
               required
+              autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className={INPUT_CLASS}
             />
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                className={`${INPUT_CLASS} pr-10`}
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 rounded p-0.5"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+
+            <div className="flex items-start justify-between gap-2 pt-0.5">
+              <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                />
+                <span>
+                  <span className="font-medium">Remember me</span>
+                  <span className="block text-[11px] text-slate-500">
+                    Don&apos;t use on shared computers.
+                  </span>
+                </span>
+              </label>
+
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline shrink-0"
+              >
+                Forgot password?
+              </Link>
+            </div>
+
             <button
               type="submit"
               disabled={loading}
@@ -193,10 +241,11 @@ export default function LoginClient() {
             <input
               type="email"
               required
+              autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className={INPUT_CLASS}
             />
             <button
               type="submit"
@@ -216,7 +265,7 @@ export default function LoginClient() {
               value={otp}
               onChange={(e) => setOtp(e.target.value)}
               placeholder="6-digit code"
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono tracking-widest"
+              className={`${INPUT_CLASS} font-mono tracking-widest`}
             />
             <button
               type="submit"

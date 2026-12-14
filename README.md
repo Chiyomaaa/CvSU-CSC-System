@@ -22,7 +22,11 @@ Internal operations engine for the Computer Science Clique (CSC) built with **Ne
    - **How to create a user**:
      1. Insert the officer into `public.users`, `public.user_emails` (`kind`: `'school'` or `'personal'`), and `public.term_role_assignments`.
      2. In **Supabase Studio → Authentication → Users → Add user**, create the auth user with their email and initial password (auto-confirm email).
-   - **How to reset a password**: There is no self-service "Forgot password" flow. An admin sets a new password for the user in **Supabase Studio → Authentication → Users**.
+   - **How to reset a password**:
+     - **Self-service (invite-only safe)**: Visit `/forgot-password`. Only active, provisioned emails in `user_emails` receive a reset link (requires `SUPABASE_SERVICE_ROLE_KEY` on the server and Custom SMTP). Add these **Redirect URLs** in **Supabase Studio → Authentication → URL Configuration**:
+       - `http://localhost:3000/reset-password`
+       - `https://<your-vercel-domain>/reset-password`
+     - **Admin fallback**: An admin can always set a new password directly in **Supabase Studio → Authentication → Users**.
    - **Custom SMTP (Required before production OTP)**: Supabase's built-in email sender is strictly rate-limited and **not enough for production**. Configure custom SMTP in **Authentication → SMTP Settings** using a Gmail App Password:
      1. Enable **2-Step Verification** on the organization's Google/Gmail account.
      2. Create an **App Password** (Google Account → Security → App passwords).

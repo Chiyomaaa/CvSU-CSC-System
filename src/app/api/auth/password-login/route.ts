@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { checkRateLimit } from '@/lib/rate-limit';
 
 const GENERIC_ERROR = 'Invalid email or password.';
+const THIRTY_DAYS_SECONDS = 60 * 60 * 24 * 30;
 
 export async function POST(request: Request) {
   const ip =
@@ -10,14 +12,18 @@ export async function POST(request: Request) {
     request.headers.get('x-real-ip') ??
     'unknown';
 
-  const { email, password } = (await request.json().catch(() => ({}))) as {
+  const { email, password, rememberMe = false } = (await request.json().catch(() => ({}))) as {
     email?: string;
     password?: string;
+    rememberMe?: boolean;
   };
 
   const normalizedEmail = email?.trim().toLowerCase() ?? '';
 
-  if (!checkRateLimit(`ip:${ip}`).allowed || (normalizedEmail && !checkRateLimit(`email:${normalizedEmail}`).allowed)) {
+  if (
+    !checkRateLimit(`ip:${ip}`).allowed ||
+    (normalizedEmail && !checkRateLimit(`email:${normalizedEmail}`).allowed)
+  ) {
     return NextResponse.json(
       { error: 'Too many login attempts. Please try again later.' },
       { status: 429 }
@@ -28,7 +34,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
-  const supabase = await createClient();
+  const cookieStore = await cookies();
+  if (rememberMe) {
+    cookieStore.set('csc_remember_me', '1', {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: THIRTY_DAYS_SECONDS,
+    });
+  } else {
+    cookieStore.set('csc_remember_me', '0', {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+    });
+  }
+
+  const supabase = await createClient(Boolean(rememberMe));
   const { data, error } = await supabase.auth.signInWithPassword({
     email: normalizedEmail,
     password,

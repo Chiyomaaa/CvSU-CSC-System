@@ -38,7 +38,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const [searchQuery, setSearchQuery] = useState('');
 
-  if (pathname.startsWith('/login')) {
+  if (
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/forgot-password') ||
+    pathname.startsWith('/reset-password')
+  ) {
     return <>{children}</>;
   }
 
