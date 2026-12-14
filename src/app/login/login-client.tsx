@@ -4,20 +4,16 @@ import React, { useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 
-export default function LoginClient({
-  devPasswordEnabled,
-}: {
-  devPasswordEnabled: boolean; // TEMPORARY DEV LOGIN - REMOVE
-}) {
+export default function LoginClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const errorParam = searchParams.get('error');
 
+  const [method, setMethod] = useState<'password' | 'otp'>('password');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
-  // TEMPORARY DEV LOGIN - REMOVE
-  const [devPassword, setDevPassword] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(
     errorParam === 'not_provisioned'
       ? 'Not provisioned: your email is not in the CSC invite-only allowlist or your account is inactive.'
@@ -41,6 +37,29 @@ export default function LoginClient({
     setLoading(false);
   };
 
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !password) return;
+    setLoading(true);
+    setStatusMsg(null);
+
+    const res = await fetch('/api/auth/password-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+    });
+
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      setStatusMsg(body.error ?? 'Invalid email or password.');
+      setLoading(false);
+      return;
+    }
+
+    router.push('/dashboard');
+    router.refresh();
+  };
+
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     const supabase = createClient();
@@ -53,7 +72,6 @@ export default function LoginClient({
       options: { shouldCreateUser: false },
     });
 
-    // Always show a generic message so the login page cannot be used to enumerate allowlisted emails.
     setOtpSent(true);
     setStatusMsg('If that email is provisioned in CSC, a 6-digit verification code has been sent.');
     setLoading(false);
@@ -95,30 +113,6 @@ export default function LoginClient({
     router.refresh();
   };
 
-  // TEMPORARY DEV LOGIN - REMOVE
-  const handleDevPasswordLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || !devPassword) return;
-    setLoading(true);
-    setStatusMsg(null);
-
-    const res = await fetch('/api/auth/dev-login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim().toLowerCase(), password: devPassword }),
-    });
-
-    if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      setStatusMsg(body.error ?? 'Invalid credentials or not provisioned.');
-      setLoading(false);
-      return;
-    }
-
-    router.push('/dashboard');
-    router.refresh();
-  };
-
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
       <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-xs space-y-5">
@@ -130,7 +124,7 @@ export default function LoginClient({
             Computer Science Clique
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Invite-only internal operations system. Sign in with a 6-digit code sent to your provisioned school or personal email.
+            Invite-only internal operations system. Sign in with your provisioned account.
           </p>
         </div>
 
@@ -140,26 +134,61 @@ export default function LoginClient({
           </div>
         )}
 
-        {enableGoogle && (
-          <>
+        {/* Method Tabs */}
+        <div className="grid grid-cols-2 rounded-md bg-slate-100 p-1 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => {
+              setMethod('password');
+              setStatusMsg(null);
+            }}
+            className={`rounded py-1.5 transition-colors ${
+              method === 'password' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+            }`}
+          >
+            Password
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMethod('otp');
+              setStatusMsg(null);
+            }}
+            className={`rounded py-1.5 transition-colors ${
+              method === 'otp' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+            }`}
+          >
+            Email code
+          </button>
+        </div>
+
+        {method === 'password' ? (
+          <form onSubmit={handlePasswordLogin} className="space-y-3">
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password"
+              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
             <button
-              type="button"
+              type="submit"
               disabled={loading}
-              onClick={handleGoogleLogin}
               className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
             >
-              Sign in with Google (@cvsu.edu.ph)
+              Sign In
             </button>
-
-            <div className="relative flex items-center py-1">
-              <div className="grow border-t border-slate-200" />
-              <span className="mx-3 text-[11px] uppercase text-slate-400">or Email OTP</span>
-              <div className="grow border-t border-slate-200" />
-            </div>
-          </>
-        )}
-
-        {!otpSent ? (
+          </form>
+        ) : !otpSent ? (
           <form onSubmit={handleSendOtp} className="space-y-3">
             <input
               type="email"
@@ -172,7 +201,7 @@ export default function LoginClient({
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+              className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
             >
               Send 6-Digit Code
             </button>
@@ -199,28 +228,22 @@ export default function LoginClient({
           </form>
         )}
 
-        {/* TEMPORARY DEV LOGIN - REMOVE */}
-        {devPasswordEnabled && (
-          <form onSubmit={handleDevPasswordLogin} className="pt-4 border-t border-dashed border-amber-300 space-y-2.5">
-            <p className="text-[11px] font-mono font-semibold text-amber-800">
-              TEMPORARY DEV PASSWORD LOGIN (LOCAL ONLY)
-            </p>
-            <input
-              type="password"
-              required
-              value={devPassword}
-              onChange={(e) => setDevPassword(e.target.value)}
-              placeholder="Dev password"
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-            />
+        {enableGoogle && (
+          <>
+            <div className="relative flex items-center py-1">
+              <div className="grow border-t border-slate-200" />
+              <span className="mx-3 text-[11px] uppercase text-slate-400">or</span>
+              <div className="grow border-t border-slate-200" />
+            </div>
             <button
-              type="submit"
+              type="button"
               disabled={loading}
-              className="w-full rounded-md bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+              onClick={handleGoogleLogin}
+              className="w-full rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
             >
-              Dev Sign In
+              Sign in with Google (@cvsu.edu.ph)
             </button>
-          </form>
+          </>
         )}
       </div>
     </div>

@@ -18,8 +18,12 @@ Internal operations engine for the Computer Science Clique (CSC) built with **Ne
      3. `supabase/seed.sql`
 4. **Configure Supabase Auth (Invite-Only)**:
    - Disable public signups in **Authentication → Providers → Email**.
-   - **6-digit Email OTP** is the active sign-in method for both school and personal emails (Google OAuth is hidden behind `NEXT_PUBLIC_ENABLE_GOOGLE=false` by default).
-   - **Custom SMTP (Required before production)**: Supabase's built-in email sender is strictly rate-limited and **not enough for production**. Configure custom SMTP in **Authentication → SMTP Settings** using a Gmail App Password:
+   - **Password** and **6-digit Email OTP** are the two login methods (Google OAuth is hidden behind `NEXT_PUBLIC_ENABLE_GOOGLE=false` by default). Email OTP is optional until Custom SMTP is configured.
+   - **How to create a user**:
+     1. Insert the officer into `public.users`, `public.user_emails` (`kind`: `'school'` or `'personal'`), and `public.term_role_assignments`.
+     2. In **Supabase Studio → Authentication → Users → Add user**, create the auth user with their email and initial password (auto-confirm email).
+   - **How to reset a password**: There is no self-service "Forgot password" flow. An admin sets a new password for the user in **Supabase Studio → Authentication → Users**.
+   - **Custom SMTP (Required before production OTP)**: Supabase's built-in email sender is strictly rate-limited and **not enough for production**. Configure custom SMTP in **Authentication → SMTP Settings** using a Gmail App Password:
      1. Enable **2-Step Verification** on the organization's Google/Gmail account.
      2. Create an **App Password** (Google Account → Security → App passwords).
      3. In Supabase **SMTP Settings**, enable Custom SMTP with:
@@ -27,7 +31,6 @@ Internal operations engine for the Computer Science Clique (CSC) built with **Ne
         - **Port**: `465` (SSL) or `587` (TLS)
         - **Username**: your Gmail address
         - **Password**: the 16-character App Password
-   - Provision officers in `public.users` and `public.user_emails` (`kind`: `'school'` or `'personal'`).
 
 ## 2. Roles & Access Control
 
