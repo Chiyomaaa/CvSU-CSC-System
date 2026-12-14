@@ -1,27 +1,76 @@
 import 'server-only';
+import { createClient as createAdminClient } from '@supabase/supabase-js';
 
-interface Bucket {
-  count: number;
-  resetAt: number;
+const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const MAX_FAILED_ATTEMPTS = 5;
+
+function getAdminClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return null;
+  return createAdminClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
 }
 
-const buckets = new Map<string, Bucket>();
-const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-const MAX_ATTEMPTS = 5;
+export async function isRateLimited(
+  key: string
+): Promise<{ limited: boolean; retryAfterMinutes: number }> {
+  const admin = getAdminClient();
+  if (!admin) return { limited: false, retryAfterMinutes: 0 };
 
-export function checkRateLimit(key: string): { allowed: boolean } {
+  const { data } = await admin
+    .from('auth_rate_limits')
+    .select('attempts, reset_at')
+    .eq('key', key)
+    .maybeSingle();
+
+  if (!data) return { limited: false, retryAfterMinutes: 0 };
+
+  const resetAtMs = new Date(data.reset_at).getTime();
   const now = Date.now();
-  const existing = buckets.get(key);
 
-  if (!existing || now > existing.resetAt) {
-    buckets.set(key, { count: 1, resetAt: now + WINDOW_MS });
-    return { allowed: true };
+  if (now >= resetAtMs) {
+    await admin.from('auth_rate_limits').delete().eq('key', key);
+    return { limited: false, retryAfterMinutes: 0 };
   }
 
-  if (existing.count >= MAX_ATTEMPTS) {
-    return { allowed: false };
+  if (data.attempts >= MAX_FAILED_ATTEMPTS) {
+    const retryAfterMinutes = Math.max(1, Math.ceil((resetAtMs - now) / 60000));
+    return { limited: true, retryAfterMinutes };
   }
 
-  existing.count += 1;
-  return { allowed: true };
+  return { limited: false, retryAfterMinutes: 0 };
+}
+
+export async function recordFailedAttempt(key: string): Promise<void> {
+  const admin = getAdminClient();
+  if (!admin) return;
+
+  const { data } = await admin
+    .from('auth_rate_limits')
+    .select('attempts, reset_at')
+    .eq('key', key)
+    .maybeSingle();
+
+  const now = Date.now();
+  if (!data || now >= new Date(data.reset_at).getTime()) {
+    await admin.from('auth_rate_limits').upsert({
+      key,
+      attempts: 1,
+      reset_at: new Date(now + WINDOW_MS).toISOString(),
+    });
+    return;
+  }
+
+  await admin
+    .from('auth_rate_limits')
+    .update({ attempts: data.attempts + 1 })
+    .eq('key', key);
+}
+
+export async function clearRateLimit(key: string): Promise<void> {
+  const admin = getAdminClient();
+  if (!admin) return;
+  await admin.from('auth_rate_limits').delete().eq('key', key);
 }

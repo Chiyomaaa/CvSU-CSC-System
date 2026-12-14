@@ -2,7 +2,7 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { isRateLimited, recordFailedAttempt } from '@/lib/rate-limit';
 
 const GENERIC_MESSAGE = 'If this email is provisioned, a reset link has been sent.';
 
@@ -15,15 +15,19 @@ export async function POST(request: Request) {
   const { email } = (await request.json().catch(() => ({}))) as { email?: string };
   const normalizedEmail = email?.trim().toLowerCase() ?? '';
 
-  if (
-    !checkRateLimit(`reset:ip:${ip}`).allowed ||
-    (normalizedEmail && !checkRateLimit(`reset:email:${normalizedEmail}`).allowed)
-  ) {
+  const resetKey = `reset:${normalizedEmail}|${ip}`;
+  const { limited, retryAfterMinutes } = await isRateLimited(resetKey);
+  if (limited) {
     return NextResponse.json(
-      { error: 'Too many requests. Please try again later.' },
+      {
+        error: `Too many requests. Please try again in ${retryAfterMinutes} minute${
+          retryAfterMinutes === 1 ? '' : 's'
+        }.`,
+      },
       { status: 429 }
     );
   }
+  await recordFailedAttempt(resetKey);
 
   if (!normalizedEmail) {
     return NextResponse.json({ message: GENERIC_MESSAGE });

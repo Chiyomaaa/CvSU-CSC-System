@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { clearRateLimit, isRateLimited, recordFailedAttempt } from '@/lib/rate-limit';
 
 const GENERIC_ERROR = 'Invalid email or password.';
 const THIRTY_DAYS_SECONDS = 60 * 60 * 24 * 30;
@@ -19,18 +19,22 @@ export async function POST(request: Request) {
   };
 
   const normalizedEmail = email?.trim().toLowerCase() ?? '';
+  const rateKey = `login:${normalizedEmail}|${ip}`;
 
-  if (
-    !checkRateLimit(`ip:${ip}`).allowed ||
-    (normalizedEmail && !checkRateLimit(`email:${normalizedEmail}`).allowed)
-  ) {
+  const { limited, retryAfterMinutes } = await isRateLimited(rateKey);
+  if (limited) {
     return NextResponse.json(
-      { error: 'Too many login attempts. Please try again later.' },
+      {
+        error: `Too many failed login attempts. Please try again in ${retryAfterMinutes} minute${
+          retryAfterMinutes === 1 ? '' : 's'
+        }.`,
+      },
       { status: 429 }
     );
   }
 
   if (!normalizedEmail || !password) {
+    await recordFailedAttempt(rateKey);
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
@@ -57,6 +61,7 @@ export async function POST(request: Request) {
   });
 
   if (error || !data.user) {
+    await recordFailedAttempt(rateKey);
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
@@ -69,8 +74,11 @@ export async function POST(request: Request) {
 
   if (!appUser || !appUser.is_active) {
     await supabase.auth.signOut();
+    await recordFailedAttempt(rateKey);
     return NextResponse.json({ error: GENERIC_ERROR }, { status: 401 });
   }
 
+  // Successful login: clear any prior failed-attempt count
+  await clearRateLimit(rateKey);
   return NextResponse.json({ ok: true });
 }
