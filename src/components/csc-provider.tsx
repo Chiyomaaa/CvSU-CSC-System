@@ -15,6 +15,7 @@ import {
   NotificationItem,
   OrgAsset,
   OrgEvent,
+  PaperType,
   PermissionProfile,
   RunningPaper,
   Task,
@@ -64,6 +65,8 @@ interface CscContextValue {
   cancelEvent: (eventId: string) => Promise<{ ok: boolean; error?: string }>;
   updateTaskStatus: (taskId: string, status: TaskStatus, proofUrl?: string) => Promise<{ ok: boolean; error?: string }>;
   addTask: (task: Omit<Task, 'id' | 'verified_by_user_id' | 'verified_at'>) => Promise<{ ok: boolean; error?: string }>;
+  addPaper: (input: { title: string; paper_type: PaperType; google_doc_url: string }) => Promise<{ ok: boolean; error?: string }>;
+  privacyAcknowledged: boolean | null;
   verifyDeliverable: (deliverableId: string, finalArtifactUrl: string) => Promise<{ ok: boolean; error?: string }>;
   addFinanceEntry: (
     entry: Omit<
@@ -128,6 +131,7 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [wikiPages, setWikiPages] = useState<{ id: string; slug: string; title: string }[]>([]);
+  const [privacyAcknowledged, setPrivacyAcknowledged] = useState<boolean | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -150,6 +154,7 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
     setAuditLogs(data.auditLogs);
     setNotifications(data.notifications);
     setWikiPages(data.wikiPages);
+    setPrivacyAcknowledged(data.privacyAcknowledged);
     setActiveTermId((prev) => {
       if (prev && data.terms.some((t) => t.id === prev)) return prev;
       return data.terms.find((t) => t.is_active)?.id ?? data.terms[0]?.id ?? '';
@@ -179,6 +184,7 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
       setAuditLogs(data.auditLogs);
       setNotifications(data.notifications);
       setWikiPages(data.wikiPages);
+      setPrivacyAcknowledged(data.privacyAcknowledged);
       setActiveTermId((prev) => {
         if (prev && data.terms.some((t) => t.id === prev)) return prev;
         return data.terms.find((t) => t.is_active)?.id ?? data.terms[0]?.id ?? '';
@@ -334,6 +340,30 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   };
 
+  const addPaper: CscContextValue['addPaper'] = async ({ title, paper_type, google_doc_url }) => {
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
+    const url = google_doc_url.trim();
+    if (!/^https:\/\/(docs|drive)\.google\.com\//.test(url)) {
+      return { ok: false, error: 'Paste a Google Docs or Drive link that starts with https://docs.google.com/ or https://drive.google.com/.' };
+    }
+    // Control number is assigned by the database trigger; the UI never sets it.
+    const { error } = await supabase.from('running_papers').insert({
+      academic_term_id: activeTerm.id,
+      title: title.trim(),
+      paper_type,
+      google_doc_url: url,
+      status: 'DRAFT',
+      submitted_by_user_id: currentUser.id,
+    });
+    if (error) {
+      console.error('addPaper failed:', error.message);
+      return { ok: false, error: 'Could not save the paper. Check the fields and try again.' };
+    }
+    await refresh();
+    return { ok: true };
+  };
+
   const verifyDeliverable = async (deliverableId: string, finalArtifactUrl: string) => {
     const supabase = createClient();
     if (!supabase || isReadOnly || !finalArtifactUrl.trim()) {
@@ -475,6 +505,8 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
         cancelEvent,
         updateTaskStatus,
         addTask,
+        addPaper,
+        privacyAcknowledged,
         verifyDeliverable,
         addFinanceEntry,
         advanceFinanceStatus,

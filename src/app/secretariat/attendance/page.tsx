@@ -2,66 +2,64 @@
 
 import React from 'react';
 import { useCsc } from '@/components/csc-provider';
+import { DataTable, type Column } from '@/components/data-table';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { StatusChip } from '@/components/ui/status-chip';
+import type { EventAttendance } from '@/lib/types';
 
 export default function AttendancePage() {
   const { attendance, events, users, runningPapers } = useCsc();
 
+  const rows = attendance.map((att) => ({
+    att,
+    eventTitle: events.find((e) => e.id === att.event_id)?.title ?? att.event_id,
+    memberName: (() => {
+      const user = users.find((u) => u.id === att.user_id);
+      return user ? `${user.first_name} ${user.last_name}` : 'External / Guest';
+    })(),
+    excuseNo: runningPapers.find((p) => p.id === att.linked_excuse_paper_id)?.control_number ?? '—',
+  }));
+
+  type Row = (typeof rows)[number];
+  const columns: Column<Row>[] = [
+    { key: 'event', label: 'Event', sortValue: (r) => r.eventTitle, render: (r) => <span className="font-medium">{r.eventTitle}</span> },
+    {
+      key: 'student',
+      label: 'Student No.',
+      sortValue: (r) => r.att.student_number,
+      render: (r) => <span className="font-mono text-xs">{r.att.student_number}</span>,
+    },
+    { key: 'member', label: 'Member', sortValue: (r) => r.memberName, render: (r) => r.memberName },
+    {
+      key: 'status',
+      label: 'Status',
+      sortValue: (r) => r.att.status,
+      render: (r) => <StatusChip status={r.att.status as EventAttendance['status']} />,
+    },
+    { key: 'excuse', label: 'Excuse Paper', render: (r) => <span className="font-mono text-xs">{r.excuseNo}</span> },
+  ];
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Attendance Records</h1>
-        <p className="text-sm text-slate-500">
-          Event-level attendance matrices with Excuse Letter control-number verification.
-        </p>
-      </div>
-
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Event</th>
-              <th className="px-4 py-3">Student No.</th>
-              <th className="px-4 py-3">Member</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Linked Excuse Paper</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {attendance.map((att) => {
-              const evt = events.find((e) => e.id === att.event_id);
-              const user = users.find((u) => u.id === att.user_id);
-              const excuse = runningPapers.find((p) => p.id === att.linked_excuse_paper_id);
-              return (
-                <tr key={att.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-medium text-slate-900">{evt?.title ?? att.event_id}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-600">{att.student_number}</td>
-                  <td className="px-4 py-3 text-slate-800">
-                    {user ? `${user.first_name} ${user.last_name}` : 'External / Guest'}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`rounded px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                        att.status === 'PRESENT'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : att.status === 'EXCUSED'
-                          ? 'bg-blue-100 text-blue-800'
-                          : att.status === 'LATE'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-red-100 text-red-800'
-                      }`}
-                    >
-                      {att.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-600">
-                    {excuse ? excuse.control_number : '—'}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <PageHeader
+        title="Attendance Records"
+        description="Event-level attendance with Excuse Letter control-number verification."
+      />
+      {rows.length === 0 ? (
+        <EmptyState title="No attendance recorded yet" description="Check-ins appear here after an event opens its QR check-in." />
+      ) : (
+        <DataTable
+          rows={rows}
+          columns={columns}
+          searchPlaceholder="Search by event, student no. or name…"
+          searchFilter={(r, q) =>
+            r.eventTitle.toLowerCase().includes(q) ||
+            r.att.student_number.toLowerCase().includes(q) ||
+            r.memberName.toLowerCase().includes(q)
+          }
+        />
+      )}
     </div>
   );
 }

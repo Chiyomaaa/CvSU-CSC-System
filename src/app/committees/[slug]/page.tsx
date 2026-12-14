@@ -5,6 +5,13 @@ import { useParams } from 'next/navigation';
 import { CheckCircle2, ExternalLink, Plus, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
 import { TaskStatus } from '@/lib/types';
+import { Dialog } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+
+// Local calendar date as YYYY-MM-DD (toISOString() is UTC and shifts dates for UTC+8 users).
+function localDateStr(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 const COLUMNS: { status: TaskStatus; label: string }[] = [
   { status: 'TODO', label: 'TODO (0%)' },
@@ -34,11 +41,12 @@ export default function CommitteeBoardPage() {
   const [newDueDate, setNewDueDate] = useState('');
   const [proofInputs, setProofInputs] = useState<Record<string, string>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [todayStr] = useState(() => new Date().toISOString().slice(0, 10));
+  const [cancelTask, setCancelTask] = useState<{ id: string; title: string } | null>(null);
+  const [todayStr] = useState(() => localDateStr(new Date()));
   const [soonStr] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 3);
-    return d.toISOString().slice(0, 10);
+    return localDateStr(d);
   });
 
   if (!committee) {
@@ -180,10 +188,11 @@ export default function CommitteeBoardPage() {
                           <button
                             type="button"
                             title="Cancel task"
-                            onClick={() => handleTransition(task.id, 'CANCELLED')}
-                            className="text-slate-400 hover:text-red-600"
+                            aria-label={`Cancel task: ${task.title}`}
+                            onClick={() => setCancelTask({ id: task.id, title: task.title })}
+                            className="inline-flex h-11 w-11 items-center justify-center text-slate-500 hover:text-red-600 sm:h-8 sm:w-8"
                           >
-                            <XCircle className="h-4 w-4" />
+                            <XCircle className="h-4 w-4" aria-hidden="true" />
                           </button>
                         )}
                       </div>
@@ -283,6 +292,33 @@ export default function CommitteeBoardPage() {
           );
         })}
       </div>
+      <Dialog
+        open={cancelTask !== null}
+        onClose={() => setCancelTask(null)}
+        title="Cancel task?"
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCancelTask(null)}>
+              Keep task
+            </Button>
+            <Button
+              variant="danger"
+              onClick={async () => {
+                if (!cancelTask) return;
+                const id = cancelTask.id;
+                setCancelTask(null);
+                await handleTransition(id, 'CANCELLED');
+              }}
+            >
+              Cancel task
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-slate-700">
+          &ldquo;{cancelTask?.title}&rdquo; will stop counting toward deliverable readiness.
+        </p>
+      </Dialog>
     </div>
   );
 }

@@ -4,10 +4,11 @@ import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useCsc } from '@/components/csc-provider';
 
-const NOTICE_VERSION = 'v1.0';
+import { NOTICE_VERSION } from '@/lib/privacy';
 
 export default function PrivacyPage() {
-  const { currentUser } = useCsc();
+  const { currentUser, refresh } = useCsc();
+  const [error, setError] = useState<string | null>(null);
   const [acknowledgedAt, setAcknowledgedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -29,12 +30,20 @@ export default function PrivacyPage() {
     const supabase = createClient();
     if (!supabase || !currentUser.id) return;
     setLoading(true);
-    const { data } = await supabase
+    setError(null);
+    const { data, error: insertError } = await supabase
       .from('privacy_acknowledgements')
       .insert({ user_id: currentUser.id, notice_version: NOTICE_VERSION })
       .select('acknowledged_at')
       .single();
-    if (data?.acknowledged_at) setAcknowledgedAt(data.acknowledged_at);
+    if (insertError || !data?.acknowledged_at) {
+      console.error('privacy acknowledgement failed:', insertError?.message);
+      setError('Could not record your acknowledgement. Please try again.');
+      setLoading(false);
+      return;
+    }
+    setAcknowledgedAt(data.acknowledged_at);
+    await refresh();
     setLoading(false);
   };
 
@@ -65,6 +74,11 @@ export default function PrivacyPage() {
           >
             I Acknowledge This Privacy Notice
           </button>
+        )}
+        {error && (
+          <p role="alert" className="mt-2 text-sm font-medium text-red-700">
+            {error}
+          </p>
         )}
       </div>
     </div>

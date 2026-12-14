@@ -1,98 +1,183 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
+import { DataTable, type Column } from '@/components/data-table';
+import { Button, Field, Input, Select, StatusChip } from '@/components/ui';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import type { PaperType, RunningPaper } from '@/lib/types';
+
+const PAPER_TYPES: { value: PaperType; label: string }[] = [
+  { value: 'ACTIVITY_PROPOSAL', label: 'Activity proposal' },
+  { value: 'EXCUSE_LETTER', label: 'Excuse letter' },
+  { value: 'RESOLUTION', label: 'Resolution' },
+  { value: 'ACCOMPLISHMENT_REPORT', label: 'Accomplishment report' },
+];
 
 export default function RunningPapersPage() {
-  const { activeTerm, runningPapers, currentProfile, isReadOnly, advancePaperStatus } = useCsc();
+  const { activeTerm, runningPapers, currentProfile, isReadOnly, advancePaperStatus, addPaper } = useCsc();
   const termPapers = runningPapers.filter((p) => p.academic_term_id === activeTerm.id);
 
   const canSecReview = !isReadOnly && (currentProfile === 'SECRETARIAT' || currentProfile === 'EXEC_BOARD');
   const canExecApprove = !isReadOnly && currentProfile === 'EXEC_BOARD';
 
+  const [title, setTitle] = useState('');
+  const [paperType, setPaperType] = useState<PaperType>('ACTIVITY_PROPOSAL');
+  const [docUrl, setDocUrl] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+    setFormError(null);
+    if (!title.trim()) return setFormError('Enter a title for the paper.');
+    setSaving(true);
+    const res = await addPaper({ title, paper_type: paperType, google_doc_url: docUrl });
+    setSaving(false);
+    if (!res.ok) return setFormError(res.error ?? 'Could not save the paper.');
+    setTitle('');
+    setDocUrl('');
+  };
+
+  const columns: Column<RunningPaper>[] = [
+    {
+      key: 'control',
+      label: 'Control No.',
+      sortValue: (p) => p.control_number,
+      render: (p) => <span className="font-mono text-xs font-semibold">{p.control_number}</span>,
+    },
+    {
+      key: 'title',
+      label: 'Title',
+      sortValue: (p) => p.title,
+      render: (p) => (
+        <span className="font-medium">
+          {p.title}
+          <span className="block font-mono text-[11px] text-slate-500">{p.paper_type}</span>
+        </span>
+      ),
+    },
+    {
+      key: 'doc',
+      label: 'Document',
+      render: (p) => (
+        <a
+          href={p.google_doc_url}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-[44px] items-center gap-1 text-blue-700 hover:underline md:min-h-0"
+        >
+          Google Doc <ExternalLink className="h-3 w-3" aria-hidden="true" />
+          <span className="sr-only">(opens in new tab)</span>
+        </a>
+      ),
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      sortValue: (p) => p.status,
+      render: (p) => <StatusChip status={p.status} />,
+    },
+    {
+      key: 'route',
+      label: 'Routing',
+      render: (p) => (
+        <div className="flex flex-wrap gap-2">
+          {p.status === 'DRAFT' && !isReadOnly && (
+            <Button className="px-2.5 py-1 text-xs" onClick={() => advancePaperStatus(p.id, 'FOR_SEC_REVIEW')}>
+              Submit to Sec
+            </Button>
+          )}
+          {p.status === 'FOR_SEC_REVIEW' && canSecReview && (
+            <Button className="px-2.5 py-1 text-xs" onClick={() => advancePaperStatus(p.id, 'FOR_EXEC_SIGN')}>
+              Endorse to Exec
+            </Button>
+          )}
+          {p.status === 'FOR_EXEC_SIGN' && canExecApprove && (
+            <Button className="px-2.5 py-1 text-xs" onClick={() => advancePaperStatus(p.id, 'APPROVED')}>
+              Approve
+            </Button>
+          )}
+          {p.status === 'NEEDS_REVISION' && <span className="text-xs text-slate-600">{p.revision_remarks}</span>}
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Running Papers & Templates</h1>
-        <p className="text-sm text-slate-500">
-          Control-numbered registry: DRAFT → FOR_SEC_REVIEW → FOR_EXEC_SIGN → APPROVED
-        </p>
-      </div>
+      <PageHeader
+        title="Running Papers & Templates"
+        description="Control-numbered registry: DRAFT → FOR_SEC_REVIEW → FOR_EXEC_SIGN → APPROVED. Numbers are assigned automatically."
+      />
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Control No.</th>
-              <th className="px-4 py-3">Type</th>
-              <th className="px-4 py-3">Title</th>
-              <th className="px-4 py-3">Document</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Routing</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {termPapers.map((p) => (
-              <tr key={p.id} className="hover:bg-slate-50">
-                <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-800">{p.control_number}</td>
-                <td className="px-4 py-3 font-mono text-xs text-slate-600">{p.paper_type}</td>
-                <td className="px-4 py-3 font-medium text-slate-900">{p.title}</td>
-                <td className="px-4 py-3 text-xs">
-                  <a
-                    href={p.google_doc_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-blue-600 hover:underline"
-                  >
-                    Google Doc <ExternalLink className="h-3 w-3" />
-                  </a>
-                </td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`rounded px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                      p.status === 'APPROVED'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {p.status}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-xs space-x-2">
-                  {p.status === 'DRAFT' && !isReadOnly && (
-                    <button
-                      type="button"
-                      onClick={() => advancePaperStatus(p.id, 'FOR_SEC_REVIEW')}
-                      className="rounded bg-slate-900 px-2 py-1 font-semibold text-white"
-                    >
-                      Submit to Sec
-                    </button>
-                  )}
-                  {p.status === 'FOR_SEC_REVIEW' && canSecReview && (
-                    <button
-                      type="button"
-                      onClick={() => advancePaperStatus(p.id, 'FOR_EXEC_SIGN')}
-                      className="rounded bg-blue-600 px-2 py-1 font-semibold text-white"
-                    >
-                      Endorse to Exec
-                    </button>
-                  )}
-                  {p.status === 'FOR_EXEC_SIGN' && canExecApprove && (
-                    <button
-                      type="button"
-                      onClick={() => advancePaperStatus(p.id, 'APPROVED')}
-                      className="rounded bg-emerald-600 px-2 py-1 font-semibold text-white"
-                    >
-                      Approve
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {!isReadOnly && (
+        <form
+          onSubmit={handleCreate}
+          aria-label="New paper"
+          className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+        >
+          <h2 className="text-sm font-semibold text-slate-900">New paper</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field label="Title">
+              {(p) => <Input {...p} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={255} />}
+            </Field>
+            <Field label="Type">
+              {(p) => (
+                <Select {...p} value={paperType} onChange={(e) => setPaperType(e.target.value as PaperType)}>
+                  {PAPER_TYPES.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="Google Doc link" hint="https://docs.google.com/… or https://drive.google.com/…">
+              {(p) => (
+                <Input
+                  {...p}
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  value={docUrl}
+                  onChange={(e) => setDocUrl(e.target.value)}
+                  placeholder="https://docs.google.com/document/d/…"
+                />
+              )}
+            </Field>
+          </div>
+          {formError && (
+            <p role="alert" className="text-sm font-medium text-red-700">
+              {formError}
+            </p>
+          )}
+          <div className="flex justify-end">
+            <Button type="submit" loading={saving}>
+              Save paper
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {termPapers.length === 0 ? (
+        <EmptyState
+          title="No papers yet"
+          description={isReadOnly ? 'This term is read-only.' : 'Add the first paper above.'}
+        />
+      ) : (
+        <DataTable
+          rows={termPapers}
+          columns={columns}
+          searchPlaceholder="Search papers…"
+          searchFilter={(p, q) =>
+            p.title.toLowerCase().includes(q) || p.control_number.toLowerCase().includes(q)
+          }
+        />
+      )}
     </div>
   );
 }

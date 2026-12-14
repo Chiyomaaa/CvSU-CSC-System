@@ -17,12 +17,14 @@ fs.mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
 const failures = [];
 
-for (const width of WIDTHS) {
+const SCHEMES = ['light', 'dark'];
+for (const [width, scheme] of WIDTHS.flatMap((w) => SCHEMES.map((sc) => [w, sc]))) {
   const ctx = await browser.newContext({
     viewport: { width, height: 800 },
     deviceScaleFactor: 1,
     isMobile: width < 768,
     hasTouch: width < 768,
+    colorScheme: scheme,
   });
   const page = await ctx.newPage();
   for (const route of ROUTES) {
@@ -34,7 +36,7 @@ for (const width of WIDTHS) {
     const navVisible = width >= 1024
       ? await page.locator('#app-sidebar').isVisible().catch(() => false)
       : await page.getByRole('button', { name: /open navigation|navigation/i }).first().isVisible().catch(() => false);
-    const name = `${route.replace(/\//g, '_') || 'root'}_${width}.png`;
+    const name = `${route.replace(/\//g, '_') || 'root'}_${width}_${scheme}.png`;
     await page.screenshot({ path: path.join(OUT, name), fullPage: false });
 
     if (status >= 500) failures.push(`${route}@${width}: HTTP ${status}`);
@@ -46,5 +48,5 @@ for (const width of WIDTHS) {
 }
 
 await browser.close();
-console.log(failures.length ? failures.join('\n') : `PASS: ${ROUTES.length} routes x ${WIDTHS.length} widths`);
+console.log(failures.length ? failures.join('\n') : `PASS: ${ROUTES.length} routes x ${WIDTHS.length} widths x ${SCHEMES.length} schemes`);
 process.exitCode = failures.length ? 1 : 0;

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/client';
+import { NOTICE_VERSION } from '@/lib/privacy';
 import {
   AcademicTerm,
   AssetCustodyLog,
@@ -37,6 +38,7 @@ export interface WorkspaceData {
   auditLogs: AuditLogEntry[];
   notifications: NotificationItem[];
   wikiPages: { id: string; slug: string; title: string }[];
+  privacyAcknowledged: boolean | null;
 }
 
 export async function fetchWorkspaceData(): Promise<WorkspaceData> {
@@ -61,6 +63,7 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
       auditLogs: [],
       notifications: [],
       wikiPages: [],
+    privacyAcknowledged: null,
     };
   }
 
@@ -111,6 +114,17 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
     ? users.find((u) => (u as User & { supabase_auth_id?: string }).supabase_auth_id === authUser.id) ?? null
     : null;
 
+  // RLS limits this to the signed-in user's own rows.
+  let privacyAcknowledged: boolean | null = null;
+  if (authUser) {
+    const ackRes = await supabase
+      .from('privacy_acknowledgements')
+      .select('id')
+      .eq('notice_version', NOTICE_VERSION)
+      .limit(1);
+    privacyAcknowledged = !ackRes.error && (ackRes.data?.length ?? 0) > 0;
+  }
+
   return {
     terms: (termsRes.data ?? []) as AcademicTerm[],
     users,
@@ -130,5 +144,6 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
     auditLogs: (auditRes.data ?? []) as AuditLogEntry[],
     notifications: (notifRes.data ?? []) as NotificationItem[],
     wikiPages: (wikiRes.data ?? []) as { id: string; slug: string; title: string }[],
+    privacyAcknowledged,
   };
 }

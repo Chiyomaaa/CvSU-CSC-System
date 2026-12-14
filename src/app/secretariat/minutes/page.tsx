@@ -14,7 +14,7 @@ export default function MinutesPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Minutes & Resolutions</h1>
         <p className="text-sm text-slate-500">
-          Quorum-gated sessions, motions, and immutable locking protocol.
+          Finalized minutes can be locked here. Creating meetings, motions and roll calls arrives in Phase 2.5.
         </p>
       </div>
 

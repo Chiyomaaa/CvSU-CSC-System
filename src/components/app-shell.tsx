@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -20,10 +20,54 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  Moon,
+  Sun,
   Users,
   X,
 } from 'lucide-react';
 import { useCsc } from './csc-provider';
+import { IdleTimeout } from './idle-timeout';
+
+// Theme toggle (UI-3). Stores an explicit light/dark choice; storage can throw, so every access is guarded.
+function readSavedTheme(): 'light' | 'dark' | null {
+  try {
+    const saved = localStorage.getItem('csc-theme');
+    return saved === 'light' || saved === 'dark' ? saved : null;
+  } catch {
+    return null;
+  }
+}
+const subscribeTheme = (cb: () => void) => {
+  window.addEventListener('storage', cb);
+  return () => window.removeEventListener('storage', cb);
+};
+
+function ThemeToggle() {
+  const [overrideTheme, setOverrideTheme] = useState<'light' | 'dark' | null>(null);
+  const saved = useSyncExternalStore(subscribeTheme, readSavedTheme, () => null);
+  const theme = overrideTheme ?? saved;
+  const systemDark = typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const effective = theme ?? (systemDark ? 'dark' : 'light');
+  const next = effective === 'dark' ? 'light' : 'dark';
+  return (
+    <button
+      type="button"
+      aria-label={`Switch to ${next} mode`}
+      onClick={() => {
+        setOverrideTheme(next);
+        document.documentElement.dataset.theme = next;
+        try {
+          localStorage.setItem('csc-theme', next);
+        } catch {
+          /* storage blocked: applies for this page only */
+        }
+      }}
+      className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 sm:h-9 sm:w-9"
+    >
+      {effective === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+    </button>
+  );
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -43,11 +87,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     notifications,
     markNotificationRead,
     markAllNotificationsRead,
+    privacyAcknowledged,
   } = useCsc();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  // Members must acknowledge the Data Privacy Notice before using the system (UI item 16).
+  // Paths the notice page needs, plus check-in and account (for sign-out), stay reachable.
+  useEffect(() => {
+    const exempt = ['/privacy', '/help', '/checkin', '/account'].some((p) => pathname.startsWith(p));
+    if (privacyAcknowledged === false && !exempt) router.replace('/privacy');
+  }, [privacyAcknowledged, pathname, router]);
 
   // Escape closes the phone/tablet drawer.
   useEffect(() => {
@@ -73,6 +125,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     router.push('/login');
     router.refresh();
   };
+  const signedIn = privacyAcknowledged !== null;
 
   const canViewFinance =
     currentProfile === 'EXEC_BOARD' || currentProfile === 'FINANCE_STAFF' || currentProfile === 'STEWARD';
@@ -190,6 +243,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
+            <ThemeToggle />
+
             {/* Notification Bell */}
             <div className="relative">
               <button
@@ -269,6 +324,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
+
+      {signedIn && <IdleTimeout onTimeout={handleSignOut} />}
 
       <div className="flex flex-1">
         {/* Sidebar */}

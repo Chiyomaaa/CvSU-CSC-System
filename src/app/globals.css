@@ -1,14 +1,78 @@
 @import "tailwindcss";
 
 :root {
-  /* Design tokens (UI-1). Light-only for now; see UI-3 status in report. */
+  /* Design tokens (UI-1). Tailwind v4 utilities read these --color-* variables, */
+  /* so the dark theme below remaps the whole palette without touching each page. */
   --background: #f8fafc;
   --foreground: #0f172a;
-  --muted: #475569;        /* slate-600: AA on white and slate-50 */
-  --border: #cbd5e1;       /* slate-300 */
-  --focus: #0f172a;
   --radius: 0.5rem;
   color-scheme: light;
+}
+
+/* Dark theme (UI-3): system preference, or explicit data-theme="dark" from the toggle. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --background: #0b1220;
+    --foreground: #f1f5f9;
+    --color-white: #0f172a;
+    --color-black: #f8fafc;
+    --color-slate-50: #0b1220;
+    --color-slate-100: #111a2b;
+    --color-slate-200: #1e293b;
+    --color-slate-300: #334155;
+    --color-slate-400: #7b8ba0;
+    --color-slate-500: #94a3b8;
+    --color-slate-600: #cbd5e1;
+    --color-slate-700: #e2e8f0;
+    --color-slate-800: #f1f5f9;
+    --color-slate-900: #f8fafc;
+    --color-amber-100: #3b2a06;
+    --color-amber-900: #fde68a;
+    --color-amber-800: #fcd34d;
+    --color-amber-700: #fbbf24;
+    --color-emerald-100: #062e21;
+    --color-emerald-900: #a7f3d0;
+    --color-emerald-700: #6ee7b7;
+    --color-emerald-600: #34d399;
+    --color-blue-100: #0c2a5a;
+    --color-blue-900: #bfdbfe;
+    --color-blue-600: #93c5fd;
+    --color-red-100: #4a1212;
+    --color-red-900: #fecaca;
+    --color-red-600: #f87171;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+    --background: #0b1220;
+    --foreground: #f1f5f9;
+    --color-white: #0f172a;
+    --color-black: #f8fafc;
+    --color-slate-50: #0b1220;
+    --color-slate-100: #111a2b;
+    --color-slate-200: #1e293b;
+    --color-slate-300: #334155;
+    --color-slate-400: #7b8ba0;
+    --color-slate-500: #94a3b8;
+    --color-slate-600: #cbd5e1;
+    --color-slate-700: #e2e8f0;
+    --color-slate-800: #f1f5f9;
+    --color-slate-900: #f8fafc;
+    --color-amber-100: #3b2a06;
+    --color-amber-900: #fde68a;
+    --color-amber-800: #fcd34d;
+    --color-amber-700: #fbbf24;
+    --color-emerald-100: #062e21;
+    --color-emerald-900: #a7f3d0;
+    --color-emerald-700: #6ee7b7;
+    --color-emerald-600: #34d399;
+    --color-blue-100: #0c2a5a;
+    --color-blue-900: #bfdbfe;
+    --color-blue-600: #93c5fd;
+    --color-red-100: #4a1212;
+    --color-red-900: #fecaca;
+    --color-red-600: #f87171;
+    color-scheme: dark;
 }
 
 @theme inline {

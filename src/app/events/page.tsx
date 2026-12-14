@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import { Calendar, CheckCircle2, FileCheck2, MapPin, Plus, ShieldAlert, XCircle } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
+import { Dialog } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 
 export default function EventsPage() {
   const {
@@ -17,6 +19,7 @@ export default function EventsPage() {
     cancelEvent,
   } = useCsc();
   const [gateError, setGateError] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<{ id: string; title: string } | null>(null);
   const [title, setTitle] = useState('');
   const [eventDate, setEventDate] = useState('');
   const [location, setLocation] = useState('');
@@ -162,7 +165,7 @@ export default function EventsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => cancelEvent(evt.id)}
+                    onClick={() => setCancelTarget({ id: evt.id, title: evt.title })}
                     className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
                   >
                     <XCircle className="h-3.5 w-3.5" /> Cancel
@@ -173,6 +176,31 @@ export default function EventsPage() {
           );
         })}
       </div>
+      <Dialog
+        open={cancelTarget !== null}
+        onClose={() => setCancelTarget(null)}
+        title="Cancel event?"
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCancelTarget(null)}>
+              Keep event
+            </Button>
+            <Button
+              variant="danger"
+              onClick={async () => {
+                if (!cancelTarget) return;
+                const id = cancelTarget.id;
+                setCancelTarget(null);
+                await cancelEvent(id);
+              }}
+            >
+              Cancel event
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-slate-700">&ldquo;{cancelTarget?.title}&rdquo; will be marked cancelled.</p>
+      </Dialog>
     </div>
   );
 }

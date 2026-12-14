@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { CscProvider } from '@/components/csc-provider';
 import { AppShell } from '@/components/app-shell';
+import { ToastProvider } from '@/components/ui/toast';
 
 export const metadata: Metadata = {
   title: 'CSC Organization System | Computer Science Clique',
@@ -20,15 +21,26 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Apply the saved theme before first paint (UI-3). Storage access can throw, so it is guarded. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('csc-theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;}}catch(e){}",
+          }}
+        />
+      </head>
       <body className="font-sans antialiased">
         <a href="#main" className="skip-link">
           Skip to content
         </a>
         <CscProvider>
-          <Suspense fallback={null}>
-            <AppShell>{children}</AppShell>
-          </Suspense>
+          <ToastProvider>
+            <Suspense fallback={null}>
+              <AppShell>{children}</AppShell>
+            </Suspense>
+          </ToastProvider>
         </CscProvider>
       </body>
     </html>

@@ -1,10 +1,18 @@
 'use client';
 
+import { Dialog } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, ArrowRight, CheckCircle2, Clock, ExternalLink, Plus, Printer } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
 import { computeDeliverableReadiness, computeObjectiveProgress } from '@/lib/progress';
+
+
+// Local calendar date as YYYY-MM-DD. toISOString() is UTC, which shifts the date for UTC+8 users.
+function localDateStr(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 export default function DashboardPage() {
   const {
@@ -21,6 +29,7 @@ export default function DashboardPage() {
     isReadOnly,
     addObjective,
     addDeliverable,
+    cancelDeliverable,
   } = useCsc();
 
   const [objTitle, setObjTitle] = useState('');
@@ -29,16 +38,12 @@ export default function DashboardPage() {
   const [delComId, setDelComId] = useState('');
   const [delTitle, setDelTitle] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<{ id: string; title: string } | null>(null);
 
   const termObjectives = objectives.filter((o) => o.academic_term_id === activeTerm.id);
   const myTasks = tasks.filter((t) => t.assigned_to_user_id === currentUser.id && t.status !== 'CANCELLED');
   const pendingReviewCount = tasks.filter((t) => t.status === 'FOR_REVIEW').length;
   const verifiedTasksCount = tasks.filter((t) => t.status === 'VERIFIED').length;
-
-  const isApprover =
-    currentProfile === 'EXEC_BOARD' ||
-    currentProfile === 'COMMITTEE_LEAD' ||
-    currentProfile === 'SECRETARIAT';
 
   const attentionItems: { label: string; href: string; badge: string }[] = [];
   if (currentProfile === 'EXEC_BOARD' || currentProfile === 'COMMITTEE_LEAD') {
@@ -85,7 +90,19 @@ export default function DashboardPage() {
       );
   }
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const todayStr = localDateStr(now);
+  const soonStr = localDateStr(new Date(now.getTime() + 3 * 86400000));
+  myTasks
+    .filter((t) => t.due_date && t.status !== 'VERIFIED' && t.due_date >= todayStr && t.due_date <= soonStr)
+    .forEach((t) => {
+      const com = committees.find((c) => c.id === t.committee_id);
+      attentionItems.push({
+        label: `Due by ${t.due_date}: ${t.title}`,
+        href: `/committees/${com?.slug ?? 'media-event'}`,
+        badge: 'DUE SOON',
+      });
+    });
   myTasks
     .filter((t) => t.due_date && t.status !== 'VERIFIED' && t.due_date < todayStr)
     .forEach((t) => {
@@ -103,6 +120,34 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
+      {/* Needs My Attention: first on every screen size, for every role (UI-10). */}
+      <section aria-labelledby="attention-heading" className="space-y-3">
+        <h2 id="attention-heading" className="text-lg font-semibold text-slate-900">
+          Needs My Attention
+        </h2>
+        <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
+          {attentionItems.length === 0 ? (
+            <p className="p-4 text-sm text-slate-500">Nothing waiting on you.</p>
+          ) : (
+            attentionItems.map((item, idx) => (
+              <div key={idx} className="flex items-center justify-between gap-3 p-3.5 text-sm">
+                <div className="flex items-center gap-2.5">
+                  <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-800">
+                    {item.badge}
+                  </span>
+                  <span className="font-medium text-slate-900">{item.label}</span>
+                </div>
+                <Link
+                  href={item.href}
+                  className="inline-flex items-center gap-1 rounded border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Review <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
@@ -169,34 +214,6 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Needs My Attention Queue for Approvers */}
-      {isApprover && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold text-slate-900">Needs My Attention</h2>
-          <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
-            {attentionItems.length === 0 ? (
-              <p className="p-4 text-sm text-slate-500">No pending approvals in your queue.</p>
-            ) : (
-              attentionItems.map((item, idx) => (
-                <div key={idx} className="flex items-center justify-between gap-3 p-3.5 text-sm">
-                  <div className="flex items-center gap-2.5">
-                    <span className="rounded bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-800">
-                      {item.badge}
-                    </span>
-                    <span className="font-medium text-slate-900">{item.label}</span>
-                  </div>
-                  <Link
-                    href={item.href}
-                    className="inline-flex items-center gap-1 rounded border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Review <ArrowRight className="h-3 w-3" />
-                  </Link>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-      )}
 
       {/* Term Objectives Roll-Up */}
       <section className="space-y-4">
@@ -373,6 +390,15 @@ export default function DashboardPage() {
                           >
                             {del.status}
                           </span>
+                          {!isReadOnly && currentProfile === 'EXEC_BOARD' && del.status !== 'VERIFIED' && del.status !== 'CANCELLED' && (
+                            <Button
+                              variant="secondary"
+                              className="min-h-[44px] px-2.5 py-1 text-xs sm:min-h-0"
+                              onClick={() => setCancelTarget({ id: del.id, title: del.title })}
+                            >
+                              Cancel
+                            </Button>
+                          )}
                         </div>
                       );
                     })}
@@ -442,6 +468,33 @@ export default function DashboardPage() {
           )}
         </div>
       </section>
+      <Dialog
+        open={cancelTarget !== null}
+        onClose={() => setCancelTarget(null)}
+        title="Cancel deliverable?"
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCancelTarget(null)}>
+              Keep deliverable
+            </Button>
+            <Button
+              variant="danger"
+              onClick={async () => {
+                if (!cancelTarget) return;
+                const res = await cancelDeliverable(cancelTarget.id);
+                setCancelTarget(null);
+                if (!res.ok) setActionError(res.error ?? 'Could not cancel the deliverable.');
+              }}
+            >
+              Cancel deliverable
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-slate-700">
+          &ldquo;{cancelTarget?.title}&rdquo; will be excluded from objective progress. Its tasks stop counting toward readiness.
+        </p>
+      </Dialog>
     </div>
   );
 }

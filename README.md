@@ -94,10 +94,31 @@ Set these in **Vercel Project Settings → Environment Variables** (Production &
   pg_restore --no-owner --no-acl -d "$SUPABASE_DB_URL" restore.dump
   ```
 
-## Phase 1.6: UI system and responsiveness (partial)
-- Responsive shell: phone/tablet drawer with backdrop, Escape to close, closes on navigation. Touch targets 44px on coarse pointers.
-- Skip-to-content link, visible focus rings, reduced-motion support, print styles.
-- `src/components/ui/`: `Skeleton`, `PageSkeleton`, `EmptyState`, `PageHeader`, `StatusChip`.
+## Phase 1.6: UI system and responsiveness
+- Responsive shell: phone/tablet drawer (backdrop, Escape, closes on navigation); 44px touch targets on coarse pointers.
+- Dark mode: follows system; manual toggle in the header (stored in `localStorage` as `csc-theme`, guarded). Works by remapping Tailwind's `--color-*` variables.
+- Skip link, visible focus rings, reduced-motion, print styles, 16px inputs on phones.
+- `src/components/ui/`: Button (loading state prevents double submit), Field/Input/Select/Textarea/Checkbox, Card, Badge, Dialog (full-screen on phones, focus trap, Escape), ToastProvider/useToast, StickyFormBar, Skeleton/PageSkeleton, EmptyState, PageHeader, StatusChip.
 - `DataTable`: stacked labelled cards below `md`, table from `md` up.
-- Smoke test: start app, then `PORT=3001 node tests/ui/responsive-smoke.mjs`. Screenshots go to `tests/ui/screenshots/`.
-- Not yet: dark mode, Button/Input/Dialog components, form sticky bar, dashboard charts, Lighthouse, data-page tests with logged-in data.
+- Smoke test: start the app (`npm run build && npm start -- -p 3001`), then `PORT=3001 node tests/ui/responsive-smoke.mjs`. Covers 5 widths × light/dark. Screenshots go to `tests/ui/screenshots/` (git-ignored).
+- Not yet: Tabs, Dropdown, Tooltip; retrofitting existing pages to the new components; dashboard mobile ordering and charts; Lighthouse; logged-in data-page tests.
+
+## Phase 1 and 1.5: daily-use core and website basics
+
+New migration (run after the others, in order):
+- `supabase/migrations/20261215090000_fix_self_update_guard_context.sql`: fixes first-login linking. The self-update guard checked `current_setting('role')`, which stays `authenticated` inside SECURITY DEFINER functions, so `link_verified_auth_user()` was blocked. It now checks `current_user`. CREATE OR REPLACE only; no data changes.
+
+SQL tests (run each with `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f <file>`): `supabase/tests/01` through `09`. All pass on a clean database built from the migrations and `seed.starter.sql`. `09` covers paper creation (control number set by the database) and frozen-term blocks.
+
+Behaviour added:
+- Papers: create form (title, type, Google Docs/Drive link). Control number is assigned by the database.
+- Cancel with confirmation: deliverable (dashboard), task (committee board), event (events page).
+- Dashboard "Needs My Attention": shown to every role, first on the page. Includes overdue and due-within-3-days tasks.
+- Dates use the local calendar day. `toISOString()` is UTC and shifted due dates for UTC+8 users.
+- Idle timeout: warning, then sign-out after 30 minutes idle (4 hours when "Remember me" is set).
+- Privacy notice: signed-in users without a current acknowledgement are sent to `/privacy`. Failures show an error instead of failing silently.
+- Roster, papers and attendance use the responsive table (cards on phones).
+
+Vercel previews: enable deployment protection in Vercel Project Settings → Deployment Protection, so preview URLs require a Vercel login.
+
+Not yet: edit flows for objectives, deliverables and tasks; email digest; Finance, Property and Audit still use plain tables; Help page not reviewed in depth.
