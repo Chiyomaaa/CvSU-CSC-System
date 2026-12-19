@@ -125,3 +125,12 @@ Behaviour added:
 Vercel previews: enable deployment protection in Vercel Project Settings → Deployment Protection, so preview URLs require a Vercel login.
 
 Not yet: edit flows for objectives, deliverables and tasks; email digest; Finance, Property and Audit still use plain tables; Help page not reviewed in depth.
+
+## 7. Security Checklist Before Onboarding Officers
+
+- [ ] All migrations in `supabase/migrations/` applied in order.
+- [ ] **Supabase Security Advisor** shows 0 RLS or `search_path` warnings.
+- [ ] Public signups disabled in **Authentication → Providers → Email**.
+- [ ] Custom SMTP configured (Gmail App Password) if using Email OTP.
+- [ ] `SUPABASE_SERVICE_ROLE_KEY` and `QR_CHECKIN_SECRET` set only in server-side Vercel env vars (never `NEXT_PUBLIC_`).
+- [ ] Weekly encrypted backup workflow (`.github/workflows/db-backup.yml`) tested with `SUPABASE_DB_URL` and `BACKUP_ENCRYPTION_KEY`.
