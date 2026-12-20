@@ -65,6 +65,15 @@
   color-scheme: dark;
 }
 
+/* Ensure white text stays readable on dark hero cards and colored badges/buttons in dark mode */
+.dark .text-white {
+  color: #f8fafc;
+}
+.dark .bg-emerald-600.text-white,
+.dark .bg-red-600.text-white {
+  color: #0b1220;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

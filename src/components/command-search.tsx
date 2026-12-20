@@ -114,6 +114,8 @@ export function CommandSearch({
               >
                 {[
                   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+                  { label: 'Timeline', href: '/timeline', icon: Calendar },
+                  { label: 'Team Workload', href: '/team', icon: Users },
                   { label: 'Events & Workspaces', href: '/events', icon: Calendar },
                   { label: 'Member Roster', href: '/roster', icon: Users },
                   { label: 'Running Papers', href: '/secretariat/papers', icon: FileText },

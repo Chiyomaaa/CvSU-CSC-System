@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { createClient } from '@/lib/supabase/client';
 import {
   Bell,
@@ -13,6 +14,7 @@ import {
   ClipboardList,
   DollarSign,
   FileText,
+  GanttChart,
   History,
   LayoutDashboard,
   Lock,
@@ -33,14 +35,15 @@ import { CommandSearch } from './command-search';
 
 const PRIMARY_LINKS = [
   { href: '/dashboard', label: 'Dashboard' },
+  { href: '/timeline', label: 'Timeline' },
+  { href: '/team', label: 'Team' },
   { href: '/events', label: 'Events' },
-  { href: '/roster', label: 'Roster' },
-  { href: '/secretariat/papers', label: 'Papers' },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const shouldReduceMotion = useReducedMotion();
   const {
     terms,
     activeTerm,
@@ -220,15 +223,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }}
                 className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--surface-muted)] text-[var(--foreground)] transition-colors hover:bg-[var(--border-color)]/60 sm:h-8 sm:w-8"
               >
-                <Bell className="h-4 w-4" aria-hidden="true" />
+                <motion.span
+                  animate={
+                    unreadCount > 0 && !shouldReduceMotion
+                      ? { rotate: [0, -12, 12, -8, 8, 0] }
+                      : { rotate: 0 }
+                  }
+                  transition={{ duration: 0.5, ease: 'easeInOut' }}
+                  className="inline-flex"
+                >
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                </motion.span>
                 {unreadCount > 0 && (
                   <span className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
                     {unreadCount}
                   </span>
                 )}
               </button>
+              <AnimatePresence>
               {notifOpen && (
-                <div className="fixed inset-x-3 top-20 z-40 rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">
+                <motion.div
+                  initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.98 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                  className="fixed inset-x-3 top-20 z-40 rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80"
+                >
                   <div className="flex items-center justify-between border-b border-[var(--border-color)] px-4 py-2.5">
                     <span className="text-xs font-semibold text-[var(--foreground)]">Notifications</span>
                     {unreadCount > 0 && (
@@ -269,8 +289,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       ))
                     )}
                   </div>
-                </div>
+                </motion.div>
               )}
+              </AnimatePresence>
             </div>
 
             {/* Account Menu */}
@@ -406,6 +427,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link href="/dashboard" className={navLinkClass('/dashboard')}>
                 <LayoutDashboard className="h-4 w-4" /> Dashboard
               </Link>
+              <Link href="/timeline" className={navLinkClass('/timeline')}>
+                <GanttChart className="h-4 w-4" /> Timeline
+              </Link>
+              <Link href="/team" className={navLinkClass('/team')}>
+                <Users className="h-4 w-4" /> Team Workload
+              </Link>
               <Link href="/events" className={navLinkClass('/events')}>
                 <Calendar className="h-4 w-4" /> Events & Workspaces
               </Link>
@@ -517,7 +544,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Main Workspace */}
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
-          {children}
+          <motion.div
+            key={pathname}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.18, ease: 'easeOut' }}
+          >
+            {children}
+          </motion.div>
         </main>
       </div>
     </div>
