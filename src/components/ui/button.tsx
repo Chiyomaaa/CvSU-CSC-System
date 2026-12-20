@@ -26,7 +26,12 @@ export function Button({
       aria-busy={loading || undefined}
       className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-9 ${VARIANTS[variant]} ${className}`}
     >
-      {loading && <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />}
+      {loading && (
+        <span
+          aria-hidden="true"
+          className="h-2 w-2 animate-pulse rounded-full bg-current"
+        />
+      )}
       {children}
     </button>
   );

@@ -3,16 +3,20 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Eye, EyeOff } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getSiteUrl } from '@/lib/site-url';
+import { MatrixAscii } from '@/components/matrix-ascii';
+import { ThemeToggle } from '@/components/theme-toggle';
 
 const INPUT_CLASS =
-  'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-black placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900';
+  'w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-3 py-2.5 text-sm text-[var(--foreground)] placeholder:text-[var(--muted)] focus:bg-[var(--surface)] focus:outline-none focus:ring-2 focus:ring-[var(--focus)]';
 
 export default function LoginClient() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const shouldReduceMotion = useReducedMotion();
   const errorParam = searchParams.get('error');
 
   const [method, setMethod] = useState<'password' | 'otp'>('password');
@@ -141,176 +145,244 @@ export default function LoginClient() {
     router.refresh();
   };
 
+  const tabTransition = shouldReduceMotion ? { duration: 0 } : { duration: 0.22, ease: 'easeOut' as const };
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-xs space-y-5">
-        <div>
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded bg-slate-900 text-xs font-mono font-bold text-white">
-            CSC
-          </span>
-          <h1 className="mt-3 text-xl font-bold text-slate-900">
+    <div className="grid min-h-screen grid-cols-1 bg-[var(--background)] md:grid-cols-2">
+      {/* Left Matrix ASCII Hero (desktop only, always black) */}
+      <div className="relative hidden min-h-screen overflow-hidden bg-black md:block">
+        <MatrixAscii
+          src="/matrix-source.svg"
+          cellSize={9}
+          contrast={158}
+          brightness={0}
+          density={28}
+          speed={100}
+          pulse={60}
+          className="h-full w-full"
+        />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-10 text-white">
+          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-emerald-400">
+            Internal Operations Engine
+          </p>
+          <h2 className="mt-2 text-2xl font-bold tracking-tight">
             Computer Science Clique
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Invite-only internal operations system. Sign in with your provisioned account.
+          </h2>
+          <p className="mt-1 max-w-sm text-xs text-neutral-300">
+            Execution tracking, governance logbooks, asset custody, and financial auditing.
           </p>
         </div>
+      </div>
 
-        {statusMsg && (
-          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            {statusMsg}
-          </div>
-        )}
-
-        {/* Method Tabs */}
-        <div className="grid grid-cols-2 rounded-md bg-slate-100 p-1 text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => {
-              setMethod('password');
-              setStatusMsg(null);
-            }}
-            className={`rounded py-1.5 transition-colors ${
-              method === 'password' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
-            }`}
-          >
-            Password
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMethod('otp');
-              setStatusMsg(null);
-            }}
-            className={`rounded py-1.5 transition-colors ${
-              method === 'otp' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
-            }`}
-          >
-            Email code
-          </button>
+      {/* Right Sign-in Form Panel */}
+      <div className="relative flex items-center justify-center p-6 sm:p-10">
+        <div className="absolute top-4 right-4">
+          <ThemeToggle />
         </div>
 
-        {method === 'password' ? (
-          <form onSubmit={handlePasswordLogin} className="space-y-3">
-            <input
-              type="email"
-              required
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className={INPUT_CLASS}
-            />
-            <div className="relative">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                className={`${INPUT_CLASS} pr-10`}
-              />
+        <motion.div
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.26, ease: 'easeOut' }}
+          className="w-full max-w-md space-y-5 rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-6 shadow-sm sm:p-8"
+        >
+          <div>
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent)] font-mono text-xs font-bold text-[var(--accent-foreground)]">
+              CSC
+            </span>
+            <h1 className="mt-4 text-2xl font-bold tracking-tight text-[var(--foreground)]">
+              Sign in to CSC
+            </h1>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              Invite-only internal operations system. Sign in with your provisioned account.
+            </p>
+          </div>
+
+          {statusMsg && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              {statusMsg}
+            </div>
+          )}
+
+          {/* Method Tabs with animated pill slide */}
+          <div className="relative grid grid-cols-2 rounded-full bg-[var(--surface-muted)] p-1 text-xs font-semibold">
+            {(['password', 'otp'] as const).map((tab) => {
+              const active = method === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => {
+                    setMethod(tab);
+                    setStatusMsg(null);
+                  }}
+                  className={`relative z-10 rounded-full py-2 transition-colors ${
+                    active ? 'text-[var(--foreground)]' : 'text-[var(--muted)] hover:text-[var(--foreground)]'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="login-tab-pill"
+                      transition={shouldReduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 -z-10 rounded-full bg-[var(--surface)] shadow-xs"
+                    />
+                  )}
+                  {tab === 'password' ? 'Password' : 'Email code'}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative overflow-hidden">
+            <AnimatePresence mode="wait" initial={false}>
+              {method === 'password' ? (
+                <motion.form
+                  key="password-form"
+                  onSubmit={handlePasswordLogin}
+                  initial={shouldReduceMotion ? false : { opacity: 0, x: -12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, x: 12 }}
+                  transition={tabTransition}
+                  className="space-y-3"
+                >
+                  <input
+                    type="email"
+                    required
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className={INPUT_CLASS}
+                  />
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Password"
+                      className={`${INPUT_CLASS} pr-10`}
+                    />
+                    <button
+                      type="button"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--muted)] hover:text-[var(--foreground)]"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-2 pt-0.5">
+                    <label className="flex cursor-pointer items-start gap-2 text-xs text-[var(--foreground)]">
+                      <input
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="mt-0.5 rounded border-[var(--border-color)]"
+                      />
+                      <span>
+                        <span className="font-medium">Remember me</span>
+                        <span className="block text-[11px] text-[var(--muted)]">
+                          Don&apos;t use on shared computers.
+                        </span>
+                      </span>
+                    </label>
+
+                    <Link
+                      href="/forgot-password"
+                      className="shrink-0 text-xs font-medium text-[var(--muted)] hover:text-[var(--foreground)] hover:underline"
+                    >
+                      Forgot password?
+                    </Link>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full rounded-full bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-foreground)] transition-opacity hover:opacity-90 disabled:opacity-50"
+                  >
+                    Sign In
+                  </button>
+                </motion.form>
+              ) : !otpSent ? (
+                <motion.form
+                  key="otp-send-form"
+                  onSubmit={handleSendOtp}
+                  initial={shouldReduceMotion ? false : { opacity: 0, x: 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, x: -12 }}
+                  transition={tabTransition}
+                  className="space-y-3"
+                >
+                  <input
+                    type="email"
+                    required
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className={INPUT_CLASS}
+                  />
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full rounded-full bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-foreground)] transition-opacity hover:opacity-90 disabled:opacity-50"
+                  >
+                    Send 6-Digit Code
+                  </button>
+                </motion.form>
+              ) : (
+                <motion.form
+                  key="otp-verify-form"
+                  onSubmit={handleVerifyOtp}
+                  initial={shouldReduceMotion ? false : { opacity: 0, x: 12 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, x: -12 }}
+                  transition={tabTransition}
+                  className="space-y-3"
+                >
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    placeholder="6-digit code"
+                    className={`${INPUT_CLASS} font-mono tracking-widest`}
+                  />
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    Verify Code
+                  </button>
+                </motion.form>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {enableGoogle && (
+            <>
+              <div className="relative flex items-center py-1">
+                <div className="grow border-t border-[var(--border-color)]" />
+                <span className="mx-3 text-[11px] uppercase text-[var(--muted)]">or</span>
+                <div className="grow border-t border-[var(--border-color)]" />
+              </div>
               <button
                 type="button"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 rounded p-0.5"
+                disabled={loading}
+                onClick={handleGoogleLogin}
+                className="w-full rounded-full border border-[var(--border-color)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)] disabled:opacity-50"
               >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                Sign in with Google (@cvsu.edu.ph)
               </button>
-            </div>
-
-            <div className="flex items-start justify-between gap-2 pt-0.5">
-              <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
-                />
-                <span>
-                  <span className="font-medium">Remember me</span>
-                  <span className="block text-[11px] text-slate-500">
-                    Don&apos;t use on shared computers.
-                  </span>
-                </span>
-              </label>
-
-              <Link
-                href="/forgot-password"
-                className="text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline shrink-0"
-              >
-                Forgot password?
-              </Link>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              Sign In
-            </button>
-          </form>
-        ) : !otpSent ? (
-          <form onSubmit={handleSendOtp} className="space-y-3">
-            <input
-              type="email"
-              required
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className={INPUT_CLASS}
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              Send 6-Digit Code
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleVerifyOtp} className="space-y-3">
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              required
-              value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              placeholder="6-digit code"
-              className={`${INPUT_CLASS} font-mono tracking-widest`}
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              Verify Code
-            </button>
-          </form>
-        )}
-
-        {enableGoogle && (
-          <>
-            <div className="relative flex items-center py-1">
-              <div className="grow border-t border-slate-200" />
-              <span className="mx-3 text-[11px] uppercase text-slate-400">or</span>
-              <div className="grow border-t border-slate-200" />
-            </div>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={handleGoogleLogin}
-              className="w-full rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-            >
-              Sign in with Google (@cvsu.edu.ph)
-            </button>
-          </>
-        )}
+            </>
+          )}
+        </motion.div>
       </div>
     </div>
   );

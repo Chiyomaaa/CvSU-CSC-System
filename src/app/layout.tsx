@@ -1,9 +1,21 @@
 import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { Geist, Geist_Mono } from 'next/font/google';
+import { ThemeProvider } from 'next-themes';
 import './globals.css';
 import { CscProvider } from '@/components/csc-provider';
 import { AppShell } from '@/components/app-shell';
 import { ToastProvider } from '@/components/ui/toast';
+
+const geistSans = Geist({
+  variable: '--font-geist-sans',
+  subsets: ['latin'],
+});
+
+const geistMono = Geist_Mono({
+  variable: '--font-geist-mono',
+  subsets: ['latin'],
+});
 
 export const metadata: Metadata = {
   title: 'CSC Organization System | Computer Science Clique',
@@ -21,27 +33,24 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head>
-        {/* Apply the saved theme before first paint (UI-3). Storage access can throw, so it is guarded. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "try{var t=localStorage.getItem('csc-theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;}}catch(e){}",
-          }}
-        />
-      </head>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${geistSans.variable} ${geistMono.variable}`}
+    >
       <body className="font-sans antialiased">
-        <a href="#main" className="skip-link">
-          Skip to content
-        </a>
-        <CscProvider>
-          <ToastProvider>
-            <Suspense fallback={null}>
-              <AppShell>{children}</AppShell>
-            </Suspense>
-          </ToastProvider>
-        </CscProvider>
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+          <a href="#main" className="skip-link">
+            Skip to content
+          </a>
+          <CscProvider>
+            <ToastProvider>
+              <Suspense fallback={null}>
+                <AppShell>{children}</AppShell>
+              </Suspense>
+            </ToastProvider>
+          </CscProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

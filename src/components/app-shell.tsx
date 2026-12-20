@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -9,65 +9,34 @@ import {
   BookOpen,
   Calendar,
   CheckSquare,
+  ChevronDown,
   ClipboardList,
   DollarSign,
   FileText,
   History,
   LayoutDashboard,
   Lock,
+  LogOut,
   Menu,
   Package,
   Search,
   Settings,
   ShieldAlert,
-  Moon,
-  Sun,
+  User,
   Users,
   X,
 } from 'lucide-react';
 import { useCsc } from './csc-provider';
 import { IdleTimeout } from './idle-timeout';
+import { ThemeToggle } from './theme-toggle';
+import { CommandSearch } from './command-search';
 
-// Theme toggle (UI-3). Stores an explicit light/dark choice; storage can throw, so every access is guarded.
-function readSavedTheme(): 'light' | 'dark' | null {
-  try {
-    const saved = localStorage.getItem('csc-theme');
-    return saved === 'light' || saved === 'dark' ? saved : null;
-  } catch {
-    return null;
-  }
-}
-const subscribeTheme = (cb: () => void) => {
-  window.addEventListener('storage', cb);
-  return () => window.removeEventListener('storage', cb);
-};
-
-function ThemeToggle() {
-  const [overrideTheme, setOverrideTheme] = useState<'light' | 'dark' | null>(null);
-  const saved = useSyncExternalStore(subscribeTheme, readSavedTheme, () => null);
-  const theme = overrideTheme ?? saved;
-  const systemDark = typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const effective = theme ?? (systemDark ? 'dark' : 'light');
-  const next = effective === 'dark' ? 'light' : 'dark';
-  return (
-    <button
-      type="button"
-      aria-label={`Switch to ${next} mode`}
-      onClick={() => {
-        setOverrideTheme(next);
-        document.documentElement.dataset.theme = next;
-        try {
-          localStorage.setItem('csc-theme', next);
-        } catch {
-          /* storage blocked: applies for this page only */
-        }
-      }}
-      className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 sm:h-9 sm:w-9"
-    >
-      {effective === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
-    </button>
-  );
-}
+const PRIMARY_LINKS = [
+  { href: '/dashboard', label: 'Dashboard' },
+  { href: '/events', label: 'Events' },
+  { href: '/roster', label: 'Roster' },
+  { href: '/secretariat/papers', label: 'Papers' },
+];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -90,26 +59,46 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     privacyAcknowledged,
   } = useCsc();
 
-  const [searchQuery, setSearchQuery] = useState('');
+  const [commandOpen, setCommandOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
+  const notifRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
+
   // Members must acknowledge the Data Privacy Notice before using the system (UI item 16).
-  // Paths the notice page needs, plus check-in and account (for sign-out), stay reachable.
   useEffect(() => {
     const exempt = ['/privacy', '/help', '/checkin', '/account'].some((p) => pathname.startsWith(p));
     if (privacyAcknowledged === false && !exempt) router.replace('/privacy');
   }, [privacyAcknowledged, pathname, router]);
 
-  // Escape closes the phone/tablet drawer.
+  // Escape closes mobile drawer and popovers.
   useEffect(() => {
-    if (!mobileNavOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileNavOpen(false);
+      if (e.key === 'Escape') {
+        setMobileNavOpen(false);
+        setNotifOpen(false);
+        setAccountOpen(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mobileNavOpen]);
+  }, []);
+
+  // Close popovers on outside click.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+      if (accountRef.current && !accountRef.current.contains(e.target as Node)) {
+        setAccountOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, []);
 
   if (
     pathname.startsWith('/login') ||
@@ -128,175 +117,154 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const signedIn = privacyAcknowledged !== null;
 
   const canViewFinance =
-    currentProfile === 'EXEC_BOARD' || currentProfile === 'FINANCE_STAFF' || currentProfile === 'STEWARD';
+    currentProfile === 'EXEC_BOARD' ||
+    currentProfile === 'FINANCE_STAFF' ||
+    currentProfile === 'STEWARD';
   const canViewAudit = currentProfile === 'EXEC_BOARD' || currentProfile === 'STEWARD';
 
   const navLinkClass = (href: string) => {
     const active = pathname === href || pathname.startsWith(href + '/');
-    return `flex min-h-[44px] items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors lg:min-h-0 ${
+    return `flex min-h-[44px] items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors lg:min-h-0 ${
       active
-        ? 'bg-slate-900 text-white'
-        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+        ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+        : 'text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]'
     }`;
   };
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
-  const q = searchQuery.trim().toLowerCase();
-  const searchResults = q
-    ? [
-        ...tasks
-          .filter((t) => t.title.toLowerCase().includes(q))
-          .slice(0, 4)
-          .map((t) => {
-            const com = committees.find((c) => c.id === t.committee_id);
-            return { label: t.title, kind: 'Task', href: `/committees/${com?.slug ?? 'media-event'}` };
-          }),
-        ...runningPapers
-          .filter((p) => p.title.toLowerCase().includes(q) || p.control_number.toLowerCase().includes(q))
-          .slice(0, 4)
-          .map((p) => ({ label: `${p.control_number} — ${p.title}`, kind: 'Paper', href: '/secretariat/papers' })),
-        ...wikiPages
-          .filter((w) => w.title.toLowerCase().includes(q))
-          .slice(0, 3)
-          .map((w) => ({ label: w.title, kind: 'Wiki', href: '/wiki' })),
-      ]
-    : [];
+  const userInitials = `${currentUser.first_name?.[0] ?? ''}${currentUser.last_name?.[0] ?? ''}`.toUpperCase() || 'U';
+  const positionLabel =
+    (currentAssignment as { position?: string } | undefined)?.position ?? currentProfile;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-3 py-2.5 sm:px-4 print:hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+    <div className="flex min-h-screen flex-col bg-[var(--background)] text-[var(--foreground)]">
+      {/* Floating Pill Top Navbar */}
+      <div className="sticky top-0 z-30 px-3 pt-3 sm:px-5 print:hidden">
+        <header className="mx-auto flex max-w-7xl items-center justify-between gap-2 rounded-full border border-[var(--border-color)] bg-[var(--surface)]/90 px-2.5 py-2 shadow-sm backdrop-blur-md sm:gap-3 sm:px-4">
+          {/* Left: Mobile menu + Logo + Desktop primary links */}
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
               type="button"
               aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'}
               aria-expanded={mobileNavOpen}
               aria-controls="app-sidebar"
               onClick={() => setMobileNavOpen((prev) => !prev)}
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-md border border-slate-200 text-slate-700 hover:bg-slate-100 sm:h-9 sm:w-9"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-color)] text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)] lg:hidden"
             >
               {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
-            <Link href="/dashboard" className="flex items-center gap-2 font-bold text-slate-900 tracking-tight">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded bg-slate-900 text-xs font-mono text-white">
+
+            <Link
+              href="/dashboard"
+              className="flex shrink-0 items-center gap-2 rounded-full pr-1 font-bold tracking-tight text-[var(--foreground)]"
+            >
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] font-mono text-xs text-[var(--accent-foreground)]">
                 CSC
               </span>
-              <span className="hidden md:inline">Computer Science Clique</span>
+              <span className="hidden text-sm xl:inline">Computer Science Clique</span>
             </Link>
 
-            <div className="h-5 w-px bg-slate-200" />
+            <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
+              {PRIMARY_LINKS.map((link) => {
+                const active = pathname === link.href || pathname.startsWith(link.href + '/');
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                      active
+                        ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                        : 'text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]'
+                    }`}
+                  >
+                    {link.label}
+                  </Link>
+                );
+              })}
+            </nav>
 
-            {/* Academic Term Selector */}
-            <div className="flex min-w-0 items-center gap-2">
-              <label htmlFor="term-select" className="hidden text-xs font-medium text-slate-500 sm:inline">
-                Term:
-              </label>
-              <select
-                id="term-select"
-                aria-label="Academic term"
-                value={activeTerm.id}
-                onChange={(e) => setActiveTermId(e.target.value)}
-                className="max-w-[10rem] truncate rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 sm:max-w-none"
-              >
-                {terms.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.is_frozen ? 'FROZEN' : t.is_active ? 'ACTIVE' : 'INACTIVE'})
-                  </option>
-                ))}
-              </select>
-              {isReadOnly && (
-                <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                  <Lock className="h-3 w-3" /> READ-ONLY
-                </span>
-              )}
-            </div>
+            {isReadOnly && (
+              <span className="hidden items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 sm:inline-flex">
+                <Lock className="h-3 w-3" aria-hidden="true" />
+                READ-ONLY
+              </span>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            {/* Quick Search */}
-            <div className="relative hidden md:block">
-              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search tasks, papers, wiki..."
-                className="w-60 rounded-md border border-slate-300 bg-slate-50 pl-8 pr-3 py-1 text-xs text-black focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900"
-              />
-              {searchResults.length > 0 && (
-                <div className="absolute left-0 mt-1 w-72 rounded-md border border-slate-200 bg-white shadow-lg z-40 divide-y divide-slate-100">
-                  {searchResults.map((r, i) => (
-                    <Link
-                      key={i}
-                      href={r.href}
-                      onClick={() => setSearchQuery('')}
-                      className="flex items-center justify-between px-3 py-2 text-xs hover:bg-slate-50"
-                    >
-                      <span className="truncate font-medium text-slate-900 pr-2">{r.label}</span>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 shrink-0">
-                        {r.kind}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
+          {/* Right: Ctrl+K Search, ThemeToggle, Notifications, Account Menu */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              aria-label="Open global search"
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--border-color)] bg-[var(--surface-muted)] px-3 text-xs text-[var(--muted)] transition-colors hover:text-[var(--foreground)] sm:h-8 sm:w-44 md:w-52 lg:w-56"
+            >
+              <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden truncate sm:inline">Search...</span>
+              <kbd className="ml-auto hidden rounded border border-[var(--border-color)] bg-[var(--surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--muted)] sm:inline-block">
+                Ctrl K
+              </kbd>
+            </button>
 
             <ThemeToggle />
 
             {/* Notification Bell */}
-            <div className="relative">
+            <div className="relative" ref={notifRef}>
               <button
                 type="button"
                 aria-label="Notifications"
                 aria-expanded={notifOpen}
-                onClick={() => setNotifOpen((prev) => !prev)}
-                className="relative inline-flex h-11 w-11 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 sm:h-9 sm:w-9"
+                onClick={() => {
+                  setNotifOpen((prev) => !prev);
+                  setAccountOpen(false);
+                }}
+                className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-color)] bg-[var(--surface-muted)] text-[var(--foreground)] transition-colors hover:bg-[var(--border-color)]/60 sm:h-8 sm:w-8"
               >
-                <Bell className="h-4 w-4" />
+                <Bell className="h-4 w-4" aria-hidden="true" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+                  <span className="absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
                     {unreadCount}
                   </span>
                 )}
               </button>
               {notifOpen && (
-                <div className="fixed inset-x-3 top-14 z-40 rounded-md border sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-1 sm:w-80 border border-slate-200 bg-white shadow-lg z-40">
-                  <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
-                    <span className="text-xs font-semibold text-slate-900">Notifications</span>
+                <div className="fixed inset-x-3 top-20 z-40 rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">
+                  <div className="flex items-center justify-between border-b border-[var(--border-color)] px-4 py-2.5">
+                    <span className="text-xs font-semibold text-[var(--foreground)]">Notifications</span>
                     {unreadCount > 0 && (
                       <button
                         type="button"
                         onClick={() => markAllNotificationsRead()}
-                        className="text-[11px] font-medium text-blue-600 hover:underline"
+                        className="text-[11px] font-medium text-[var(--primary)] hover:underline"
                       >
                         Mark all read
                       </button>
                     )}
                   </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                  <div className="max-h-72 overflow-y-auto divide-y divide-[var(--border-color)]">
                     {notifications.length === 0 ? (
-                      <p className="p-3 text-xs text-slate-500">No notifications yet.</p>
+                      <p className="p-4 text-xs text-[var(--muted)]">No notifications yet.</p>
                     ) : (
                       notifications.map((n) => (
                         <div
                           key={n.id}
-                          className={`p-3 text-xs space-y-1 ${n.is_read ? 'bg-white' : 'bg-amber-50/60'}`}
+                          className={`space-y-1 p-3 text-xs ${
+                            n.is_read ? 'bg-[var(--surface)]' : 'bg-[var(--surface-muted)]'
+                          }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-slate-900">{n.title}</span>
+                            <span className="font-semibold text-[var(--foreground)]">{n.title}</span>
                             {!n.is_read && (
                               <button
                                 type="button"
                                 onClick={() => markNotificationRead(n.id)}
-                                className="text-[10px] text-blue-600 hover:underline"
+                                className="text-[10px] text-[var(--primary)] hover:underline"
                               >
                                 Mark read
                               </button>
                             )}
                           </div>
-                          <p className="text-slate-600">{n.body}</p>
+                          <p className="text-[var(--muted)]">{n.body}</p>
                         </div>
                       ))
                     )}
@@ -305,65 +273,133 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
 
-            {/* Authenticated User & Sign Out */}
-            <div className="flex min-w-0 items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1">
-              <span className="hidden truncate text-xs font-semibold text-slate-800 sm:inline">
-                {currentUser.first_name} {currentUser.last_name}
-              </span>
-              <span className="hidden rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700 md:inline">
-                {(currentAssignment as { position?: string } | undefined)?.position ?? currentProfile}
-              </span>
+            {/* Account Menu */}
+            <div className="relative" ref={accountRef}>
               <button
                 type="button"
-                onClick={handleSignOut}
-                className="ml-1 min-h-[44px] px-1 text-[11px] font-medium text-slate-500 hover:text-slate-900 sm:min-h-0"
+                aria-label="Account menu"
+                aria-expanded={accountOpen}
+                onClick={() => {
+                  setAccountOpen((prev) => !prev);
+                  setNotifOpen(false);
+                }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[var(--border-color)] bg-[var(--surface-muted)] px-1.5 text-xs font-semibold text-[var(--foreground)] transition-colors hover:bg-[var(--border-color)]/60 sm:h-8 sm:pr-2.5"
               >
-                Sign out
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--primary)] text-[10px] font-bold text-[var(--primary-foreground)] sm:h-6 sm:w-6">
+                  {userInitials}
+                </span>
+                <span className="hidden max-w-[7rem] truncate lg:inline">
+                  {currentUser.first_name}
+                </span>
+                <ChevronDown className="hidden h-3.5 w-3.5 text-[var(--muted)] sm:inline" aria-hidden="true" />
               </button>
+
+              {accountOpen && (
+                <div className="fixed inset-x-3 top-20 z-40 rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-2 shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-64">
+                  <div className="border-b border-[var(--border-color)] px-3 py-2.5">
+                    <p className="truncate text-xs font-semibold text-[var(--foreground)]">
+                      {currentUser.first_name} {currentUser.last_name}
+                    </p>
+                    <p className="mt-0.5 inline-flex rounded bg-[var(--surface-muted)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--muted)]">
+                      {positionLabel}
+                    </p>
+                  </div>
+
+                  <div className="border-b border-[var(--border-color)] px-3 py-2.5">
+                    <label
+                      htmlFor="term-select"
+                      className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]"
+                    >
+                      Academic term
+                    </label>
+                    <select
+                      id="term-select"
+                      aria-label="Academic term"
+                      value={activeTerm.id}
+                      onChange={(e) => setActiveTermId(e.target.value)}
+                      className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)]"
+                    >
+                      {terms.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({t.is_frozen ? 'FROZEN' : t.is_active ? 'ACTIVE' : 'INACTIVE'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="pt-1">
+                    <Link
+                      href="/account"
+                      onClick={() => setAccountOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)]"
+                    >
+                      <User className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
+                      My Account
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-red-600 transition-colors hover:bg-red-50"
+                    >
+                      <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                      Sign out
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
-        </div>
-      </header>
+        </header>
+      </div>
+
+      <CommandSearch
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        tasks={tasks}
+        runningPapers={runningPapers}
+        wikiPages={wikiPages}
+        committees={committees}
+      />
 
       {signedIn && <IdleTimeout onTimeout={handleSignOut} />}
 
-      <div className="flex flex-1">
+      <div className="mx-auto flex w-full max-w-7xl flex-1 gap-6 px-3 py-4 sm:px-5 sm:py-6">
         {/* Sidebar */}
         {mobileNavOpen && (
           <button
             type="button"
             aria-label="Close navigation"
             onClick={() => setMobileNavOpen(false)}
-            className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden"
+            className="fixed inset-0 z-30 bg-black/40 lg:hidden"
           />
         )}
         <aside
           id="app-sidebar"
           aria-label="Main navigation"
           onClick={(e) => {
-            // Following a link closes the drawer on phones and tablets.
             if ((e.target as HTMLElement).closest('a')) setMobileNavOpen(false);
           }}
-          className={`w-64 shrink-0 border-r border-slate-200 bg-white p-4 space-y-6 print:hidden ${
+          className={`w-60 shrink-0 space-y-6 rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-4 print:hidden ${
             mobileNavOpen
-              ? 'fixed inset-y-0 left-0 z-40 block h-dvh w-72 max-w-[85vw] overflow-y-auto shadow-xl'
-              : 'hidden lg:block'
+              ? 'fixed inset-y-0 left-0 z-40 block h-dvh w-72 max-w-[85vw] overflow-y-auto rounded-none shadow-2xl'
+              : 'hidden lg:block lg:self-start lg:sticky lg:top-20'
           }`}
         >
           <div className="flex items-center justify-between lg:hidden">
-            <span className="text-sm font-semibold text-slate-900">Navigation</span>
+            <span className="text-sm font-semibold text-[var(--foreground)]">Navigation</span>
             <button
               type="button"
               aria-label="Close navigation"
               onClick={() => setMobileNavOpen(false)}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
+
           {/* EXECUTION ZONE */}
           <div>
-            <p className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
               Execution Zone
             </p>
             <nav className="space-y-1">
@@ -378,7 +414,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             </nav>
 
-            <p className="px-3 mt-4 mb-1.5 text-[11px] font-semibold text-slate-400">
+            <p className="mt-4 mb-1.5 px-3 text-[11px] font-semibold text-[var(--muted)]">
               Committees (6 Boards)
             </p>
             <nav className="space-y-0.5">
@@ -397,7 +433,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {/* GOVERNANCE ZONE */}
           <div>
-            <p className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
               Governance Zone
             </p>
             <nav className="space-y-1">
@@ -439,7 +475,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {/* CONTINUITY ZONE */}
           <div>
-            <p className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <p className="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
               Continuity Zone
             </p>
             <nav className="space-y-1">
@@ -472,15 +508,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           {!canViewFinance && (
-            <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-500 flex items-start gap-2">
-              <ShieldAlert className="h-4 w-4 shrink-0 text-slate-400 mt-0.5" />
+            <div className="flex items-start gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] p-2.5 text-[11px] text-[var(--muted)]">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
               <span>Finance & Property modules are hidden for {currentProfile}.</span>
             </div>
           )}
         </aside>
 
         {/* Main Workspace */}
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 p-4 sm:p-6 max-w-7xl mx-auto w-full focus:outline-none">
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
           {children}
         </main>
       </div>

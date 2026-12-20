@@ -1,27 +1,74 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { CheckCircle2, ExternalLink, Plus, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import {
+  CheckCircle2,
+  ExternalLink,
+  LayoutGrid,
+  List,
+  Plus,
+  ShieldAlert,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
 import { TaskStatus } from '@/lib/types';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 
-// Local calendar date as YYYY-MM-DD (toISOString() is UTC and shifts dates for UTC+8 users).
 function localDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-const COLUMNS: { status: TaskStatus; label: string }[] = [
-  { status: 'TODO', label: 'TODO (0%)' },
-  { status: 'IN_PROGRESS', label: 'IN PROGRESS (0%)' },
-  { status: 'FOR_REVIEW', label: 'FOR REVIEW (0%)' },
-  { status: 'VERIFIED', label: 'VERIFIED (100%)' },
+const HOP = {
+  y: [0, 6, -78, -10, 0, 0],
+  scaleX: [1, 1.1, 0.92, 0.98, 1.12, 1],
+  scaleY: [1, 0.86, 1.1, 1.02, 0.86, 1],
+  rotate: [0, -2, 5, 2, -1, 0],
+};
+
+const COLUMNS: {
+  status: TaskStatus;
+  label: string;
+  columnClass: string;
+  dotClass: string;
+  cardTintClass: string;
+}[] = [
+  {
+    status: 'TODO',
+    label: 'Backlog (0%)',
+    columnClass: 'border-[var(--border-color)] bg-[var(--surface-muted)]/80',
+    dotClass: 'bg-slate-400',
+    cardTintClass: 'border-[var(--border-color)] bg-[var(--surface)]',
+  },
+  {
+    status: 'IN_PROGRESS',
+    label: 'In Progress (0%)',
+    columnClass: 'border-blue-100 bg-blue-50/40 dark:border-blue-900/40 dark:bg-blue-50/30',
+    dotClass: 'bg-blue-500',
+    cardTintClass: 'border-blue-100 bg-[var(--surface)] dark:border-blue-900/50',
+  },
+  {
+    status: 'FOR_REVIEW',
+    label: 'Review (0%)',
+    columnClass: 'border-amber-100 bg-amber-50/45 dark:border-amber-900/40 dark:bg-amber-50/30',
+    dotClass: 'bg-amber-500',
+    cardTintClass: 'border-amber-100 bg-[var(--surface)] dark:border-amber-900/50',
+  },
+  {
+    status: 'VERIFIED',
+    label: 'Done (100%)',
+    columnClass: 'border-emerald-100 bg-emerald-50/45 dark:border-emerald-900/40 dark:bg-emerald-50/30',
+    dotClass: 'bg-emerald-500',
+    cardTintClass: 'border-emerald-100 bg-[var(--surface)] dark:border-emerald-900/50',
+  },
 ];
 
 export default function CommitteeBoardPage() {
   const params = useParams<{ slug: string }>();
+  const shouldReduceMotion = useReducedMotion();
   const {
     committees,
     tasks,
@@ -35,6 +82,10 @@ export default function CommitteeBoardPage() {
   } = useCsc();
 
   const committee = committees.find((c) => c.slug === params.slug);
+  const [viewMode, setViewMode] = useState<'board' | 'list'>('board');
+  const [justMovedId, setJustMovedId] = useState<string | null>(null);
+  const hopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [newTitle, setNewTitle] = useState('');
   const [newDeliverableId, setNewDeliverableId] = useState(deliverables[0]?.id ?? '');
   const [newAssigneeId, setNewAssigneeId] = useState(users[0]?.id ?? '');
@@ -49,15 +100,23 @@ export default function CommitteeBoardPage() {
     return localDateStr(d);
   });
 
+  useEffect(() => {
+    return () => {
+      if (hopTimerRef.current) clearTimeout(hopTimerRef.current);
+    };
+  }, []);
+
   if (!committee) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">
+      <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-6 text-sm text-[var(--muted)]">
         Committee not found.
       </div>
     );
   }
 
-  const committeeTasks = tasks.filter((t) => t.committee_id === committee.id && t.status !== 'CANCELLED');
+  const committeeTasks = tasks.filter(
+    (t) => t.committee_id === committee.id && t.status !== 'CANCELLED'
+  );
   const canVerify = currentProfile === 'EXEC_BOARD' || currentProfile === 'COMMITTEE_LEAD';
 
   const handleCreateTask = async (e: React.FormEvent) => {
@@ -87,44 +146,168 @@ export default function CommitteeBoardPage() {
     const res = await updateTaskStatus(taskId, status, proofUrl);
     if (!res.ok) {
       setErrorMsg(res.error ?? 'Action blocked.');
+      return;
     }
+    if (status !== 'CANCELLED') {
+      setJustMovedId(taskId);
+      if (hopTimerRef.current) clearTimeout(hopTimerRef.current);
+      hopTimerRef.current = setTimeout(() => setJustMovedId(null), 1000);
+    }
+  };
+
+  const renderTaskActions = (task: (typeof committeeTasks)[number]) => {
+    const draftProof = proofInputs[task.id] ?? task.proof_attachment_url ?? '';
+    const isSelf = task.assigned_to_user_id === currentUser.id;
+
+    if (task.status === 'VERIFIED') {
+      return (
+        <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+          <CheckCircle2 className="h-3.5 w-3.5" /> Verified
+        </div>
+      );
+    }
+
+    if (isReadOnly) return null;
+
+    return (
+      <div className="space-y-2 border-t border-[var(--border-color)] pt-2">
+        {task.status === 'TODO' && (
+          <button
+            type="button"
+            onClick={() => handleTransition(task.id, 'IN_PROGRESS')}
+            className="w-full rounded-lg bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--border-color)]"
+          >
+            Start Work
+          </button>
+        )}
+
+        {(task.status === 'TODO' || task.status === 'IN_PROGRESS') && (
+          <div className="space-y-1.5">
+            <input
+              type="url"
+              value={draftProof}
+              onChange={(e) =>
+                setProofInputs((prev) => ({ ...prev, [task.id]: e.target.value }))
+              }
+              placeholder="https://drive.google.com/..."
+              className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs text-[var(--foreground)]"
+            />
+            <button
+              type="button"
+              disabled={!draftProof.trim()}
+              onClick={() => handleTransition(task.id, 'FOR_REVIEW', draftProof.trim())}
+              className="w-full rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-amber-700 disabled:opacity-50"
+            >
+              Submit Proof for Review
+            </button>
+          </div>
+        )}
+
+        {task.status === 'FOR_REVIEW' && (
+          <button
+            type="button"
+            disabled={!canVerify || isSelf}
+            onClick={() => handleTransition(task.id, 'VERIFIED')}
+            className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            {isSelf
+              ? 'Cannot verify own task'
+              : canVerify
+              ? 'Verify (100%)'
+              : 'Lead/Exec Sign-off Required'}
+          </button>
+        )}
+      </div>
+    );
   };
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">{committee.name} Board</h1>
-        <p className="text-sm text-slate-500">{committee.description}</p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)]">
+            {committee.name} Board
+          </h1>
+          <p className="mt-0.5 text-sm text-[var(--muted)]">{committee.description}</p>
+        </div>
+
+        {/* View Toggle Pill */}
+        <div
+          role="group"
+          aria-label="Task view mode"
+          className="inline-flex items-center rounded-full border border-[var(--border-color)] bg-[var(--surface)] p-1"
+        >
+          {(
+            [
+              { id: 'board', label: 'Board', icon: LayoutGrid },
+              { id: 'list', label: 'List', icon: List },
+            ] as const
+          ).map((mode) => {
+            const Icon = mode.icon;
+            const active = viewMode === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setViewMode(mode.id)}
+                className={`relative z-10 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  active ? 'text-[var(--accent-foreground)]' : 'text-[var(--muted)] hover:text-[var(--foreground)]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="board-view-pill"
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { type: 'spring', stiffness: 420, damping: 32 }
+                    }
+                    className="absolute inset-0 -z-10 rounded-full bg-[var(--accent)]"
+                  />
+                )}
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                {mode.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {errorMsg && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 flex items-start gap-2">
-          <ShieldAlert className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
+        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {/* Add Task Form */}
-      <form onSubmit={handleCreateTask} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 rounded-lg border border-slate-200 bg-white p-3">
+      <form
+        onSubmit={handleCreateTask}
+        className="grid grid-cols-1 gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-3 shadow-xs sm:grid-cols-2 lg:grid-cols-5"
+      >
         <input
           type="text"
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
           disabled={isReadOnly}
           placeholder={`Add task to ${committee.name}...`}
-          className="lg:col-span-2 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-black focus:outline-none focus:ring-2 focus:ring-slate-900 disabled:bg-slate-100"
+          className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-3 py-1.5 text-sm text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--focus)] disabled:opacity-60 lg:col-span-2"
         />
         <select
           value={newDeliverableId}
           onChange={(e) => setNewDeliverableId(e.target.value)}
           disabled={isReadOnly}
-          className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-black"
+          className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs text-[var(--foreground)]"
         >
-          {deliverables.filter((d) => d.status !== 'CANCELLED').map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.title}
-            </option>
-          ))}
+          {deliverables
+            .filter((d) => d.status !== 'CANCELLED')
+            .map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.title}
+              </option>
+            ))}
         </select>
         <div className="flex gap-2">
           <select
@@ -132,7 +315,7 @@ export default function CommitteeBoardPage() {
             onChange={(e) => setNewAssigneeId(e.target.value)}
             disabled={isReadOnly}
             aria-label="Assignee"
-            className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-black"
+            className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2 py-1.5 text-xs text-[var(--foreground)]"
           >
             {users.map((u) => (
               <option key={u.id} value={u.id}>
@@ -146,152 +329,190 @@ export default function CommitteeBoardPage() {
             onChange={(e) => setNewDueDate(e.target.value)}
             disabled={isReadOnly}
             aria-label="Due date"
-            className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-black"
+            className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2 py-1.5 text-xs text-[var(--foreground)]"
           />
         </div>
         <button
           type="submit"
           disabled={isReadOnly || !newTitle.trim()}
-          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-foreground)] transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           <Plus className="h-3.5 w-3.5" /> Add Task
         </button>
       </form>
 
-      {/* Kanban Columns */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        {COLUMNS.map((col) => {
-          const colTasks = committeeTasks.filter((t) => t.status === col.status);
-          return (
-            <div key={col.status} className="rounded-lg border border-slate-200 bg-slate-100/70 p-3 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600">{col.label}</h2>
-                <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-700">
-                  {colTasks.length}
-                </span>
-              </div>
+      {viewMode === 'board' ? (
+        /* Kanban View */
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {COLUMNS.map((col) => {
+            const colTasks = committeeTasks.filter((t) => t.status === col.status);
+            return (
+              <div
+                key={col.status}
+                className={`space-y-3 rounded-2xl border p-3 ${col.columnClass}`}
+              >
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--foreground)]">
+                    <span className={`h-2 w-2 rounded-full ${col.dotClass}`} aria-hidden="true" />
+                    {col.label}
+                  </h2>
+                  <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--foreground)] shadow-2xs">
+                    {colTasks.length}
+                  </span>
+                </div>
 
-              <div className="space-y-2.5">
-                {colTasks.map((task) => {
-                  const assignee = users.find((u) => u.id === task.assigned_to_user_id);
-                  const draftProof = proofInputs[task.id] ?? task.proof_attachment_url ?? '';
-                  const isOverdue = task.due_date && task.status !== 'VERIFIED' && task.due_date < todayStr;
-                  const isDueSoon =
-                    task.due_date && task.status !== 'VERIFIED' && !isOverdue && task.due_date <= soonStr;
-                  const isSelf = task.assigned_to_user_id === currentUser.id;
+                <div className="space-y-2.5">
+                  <AnimatePresence initial={false}>
+                    {colTasks.map((task) => {
+                      const assignee = users.find((u) => u.id === task.assigned_to_user_id);
+                      const isOverdue =
+                        task.due_date && task.status !== 'VERIFIED' && task.due_date < todayStr;
+                      const isDueSoon =
+                        task.due_date &&
+                        task.status !== 'VERIFIED' &&
+                        !isOverdue &&
+                        task.due_date <= soonStr;
+                      const justMoved = justMovedId === task.id;
 
-                  return (
-                    <div key={task.id} className="rounded-md border border-slate-200 bg-white p-3 shadow-2xs space-y-2.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm font-semibold text-slate-900">{task.title}</p>
-                        {!isReadOnly && task.status !== 'VERIFIED' && canVerify && (
-                          <button
-                            type="button"
-                            title="Cancel task"
-                            aria-label={`Cancel task: ${task.title}`}
-                            onClick={() => setCancelTask({ id: task.id, title: task.title })}
-                            className="inline-flex h-11 w-11 items-center justify-center text-slate-500 hover:text-red-600 sm:h-8 sm:w-8"
-                          >
-                            <XCircle className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="text-xs text-slate-500 space-y-0.5">
-                        <p>Assignee: {assignee ? `${assignee.first_name} ${assignee.last_name}` : 'Unassigned'}</p>
-                        {task.due_date && (
-                          <p className="flex items-center gap-1.5">
-                            <span>Due: {task.due_date}</span>
-                            {isOverdue && (
-                              <span className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-red-700">
-                                OVERDUE
-                              </span>
-                            )}
-                            {isDueSoon && (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800">
-                                DUE SOON
-                              </span>
-                            )}
-                          </p>
-                        )}
-                      </div>
-
-                      {task.proof_attachment_url && (
-                        <a
-                          href={task.proof_attachment_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
+                      return (
+                        <motion.div
+                          key={task.id}
+                          layout={!shouldReduceMotion}
+                          initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+                          animate={
+                            justMoved && !shouldReduceMotion
+                              ? { opacity: 1, ...HOP }
+                              : { opacity: 1, scale: 1, y: 0, rotate: 0, scaleX: 1, scaleY: 1 }
+                          }
+                          exit={{ opacity: 0, scale: shouldReduceMotion ? 1 : 0.95 }}
+                          transition={
+                            shouldReduceMotion
+                              ? { duration: 0.15 }
+                              : justMoved
+                              ? { duration: 0.95 }
+                              : { duration: 0.22 }
+                          }
+                          className={`space-y-2.5 rounded-xl border p-3.5 shadow-xs ${col.cardTintClass} ${
+                            justMoved ? 'relative z-20 shadow-lg ring-2 ring-[var(--primary)]/40' : ''
+                          }`}
                         >
-                          View Proof <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
-
-                      {!isReadOnly && task.status !== 'VERIFIED' && (
-                        <div className="space-y-2 pt-1 border-t border-slate-100">
-                          {task.status === 'TODO' && (
-                            <button
-                              type="button"
-                              onClick={() => handleTransition(task.id, 'IN_PROGRESS')}
-                              className="w-full rounded bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200"
-                            >
-                              Start Work
-                            </button>
-                          )}
-
-                          {(task.status === 'TODO' || task.status === 'IN_PROGRESS') && (
-                            <div className="space-y-1.5">
-                              <input
-                                type="url"
-                                value={draftProof}
-                                onChange={(e) =>
-                                  setProofInputs((prev) => ({ ...prev, [task.id]: e.target.value }))
-                                }
-                                placeholder="https://drive.google.com/..."
-                                className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-black"
-                              />
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-sm font-semibold text-[var(--foreground)]">
+                              {task.title}
+                            </p>
+                            {!isReadOnly && task.status !== 'VERIFIED' && canVerify && (
                               <button
                                 type="button"
-                                disabled={!draftProof.trim()}
-                                onClick={() => handleTransition(task.id, 'FOR_REVIEW', draftProof.trim())}
-                                className="w-full rounded bg-amber-600 px-2 py-1 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                                title="Cancel task"
+                                aria-label={`Cancel task: ${task.title}`}
+                                onClick={() => setCancelTask({ id: task.id, title: task.title })}
+                                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-red-50 hover:text-red-600 sm:h-7 sm:w-7"
                               >
-                                Submit Proof for Review
+                                <XCircle className="h-4 w-4" aria-hidden="true" />
                               </button>
-                            </div>
-                          )}
+                            )}
+                          </div>
 
-                          {task.status === 'FOR_REVIEW' && (
-                            <button
-                              type="button"
-                              disabled={!canVerify || isSelf}
-                              onClick={() => handleTransition(task.id, 'VERIFIED')}
-                              className="w-full inline-flex items-center justify-center gap-1 rounded bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          <div className="space-y-1 text-xs text-[var(--muted)]">
+                            <p>
+                              Assignee:{' '}
+                              <span className="font-medium text-[var(--foreground)]">
+                                {assignee ? `${assignee.first_name} ${assignee.last_name}` : 'Unassigned'}
+                              </span>
+                            </p>
+                            {task.due_date && (
+                              <p className="flex flex-wrap items-center gap-1.5">
+                                <span>Due: {task.due_date}</span>
+                                {isOverdue && (
+                                  <span className="rounded-full bg-red-100 px-2 py-0.5 font-mono text-[10px] font-bold text-red-700">
+                                    OVERDUE
+                                  </span>
+                                )}
+                                {isDueSoon && (
+                                  <span className="rounded-full bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800">
+                                    DUE SOON
+                                  </span>
+                                )}
+                              </p>
+                            )}
+                          </div>
+
+                          {task.proof_attachment_url && (
+                            <a
+                              href={task.proof_attachment_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-xs text-[var(--primary)] hover:underline"
                             >
-                              <ShieldCheck className="h-3.5 w-3.5" />
-                              {isSelf
-                                ? 'Cannot verify own task'
-                                : canVerify
-                                ? 'Verify (100%)'
-                                : 'Lead/Exec Sign-off Required'}
-                            </button>
+                              View Proof <ExternalLink className="h-3 w-3" />
+                            </a>
                           )}
-                        </div>
-                      )}
 
-                      {task.status === 'VERIFIED' && (
-                        <div className="flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Verified
-                        </div>
+                          {renderTaskActions(task)}
+                        </motion.div>
+                      );
+                    })}
+                  </AnimatePresence>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        /* List View Fallback */
+        <div className="divide-y divide-[var(--border-color)] overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] shadow-xs">
+          {committeeTasks.length === 0 ? (
+            <p className="p-6 text-center text-sm text-[var(--muted)]">
+              No active tasks in this committee.
+            </p>
+          ) : (
+            committeeTasks.map((task) => {
+              const assignee = users.find((u) => u.id === task.assigned_to_user_id);
+              const isOverdue =
+                task.due_date && task.status !== 'VERIFIED' && task.due_date < todayStr;
+              const isDueSoon =
+                task.due_date &&
+                task.status !== 'VERIFIED' &&
+                !isOverdue &&
+                task.due_date <= soonStr;
+
+              return (
+                <div
+                  key={task.id}
+                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-[var(--foreground)]">
+                        {task.title}
+                      </span>
+                      <span className="rounded-full bg-[var(--surface-muted)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--foreground)]">
+                        {task.status}
+                      </span>
+                      {isOverdue && (
+                        <span className="rounded-full bg-red-100 px-2 py-0.5 font-mono text-[10px] font-bold text-red-700">
+                          OVERDUE
+                        </span>
+                      )}
+                      {isDueSoon && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800">
+                          DUE SOON
+                        </span>
                       )}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+                    <p className="text-xs text-[var(--muted)]">
+                      {assignee ? `${assignee.first_name} ${assignee.last_name}` : 'Unassigned'}
+                      {task.due_date ? ` - Due ${task.due_date}` : ''}
+                    </p>
+                  </div>
+                  <div className="w-full shrink-0 sm:w-64">{renderTaskActions(task)}</div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
       <Dialog
         open={cancelTask !== null}
         onClose={() => setCancelTask(null)}
@@ -315,7 +536,7 @@ export default function CommitteeBoardPage() {
           </div>
         }
       >
-        <p className="text-sm text-slate-700">
+        <p className="text-sm text-[var(--foreground)]">
           &ldquo;{cancelTask?.title}&rdquo; will stop counting toward deliverable readiness.
         </p>
       </Dialog>

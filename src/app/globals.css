@@ -1,91 +1,95 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  /* Design tokens (UI-1). Tailwind v4 utilities read these --color-* variables, */
-  /* so the dark theme below remaps the whole palette without touching each page. */
   --background: #f8fafc;
   --foreground: #0f172a;
-  --radius: 0.5rem;
+  --surface: #ffffff;
+  --surface-muted: #f1f5f9;
+  --border-color: #e2e8f0;
+  --muted: #64748b;
+  --accent: #0f172a;
+  --accent-foreground: #f8fafc;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --focus: #2563eb;
+  --radius: 0.75rem;
   color-scheme: light;
 }
 
-/* Dark theme (UI-3): system preference, or explicit data-theme="dark" from the toggle. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --background: #0b1220;
-    --foreground: #f1f5f9;
-    --color-white: #0f172a;
-    --color-black: #f8fafc;
-    --color-slate-50: #0b1220;
-    --color-slate-100: #111a2b;
-    --color-slate-200: #1e293b;
-    --color-slate-300: #334155;
-    --color-slate-400: #7b8ba0;
-    --color-slate-500: #94a3b8;
-    --color-slate-600: #cbd5e1;
-    --color-slate-700: #e2e8f0;
-    --color-slate-800: #f1f5f9;
-    --color-slate-900: #f8fafc;
-    --color-amber-100: #3b2a06;
-    --color-amber-900: #fde68a;
-    --color-amber-800: #fcd34d;
-    --color-amber-700: #fbbf24;
-    --color-emerald-100: #062e21;
-    --color-emerald-900: #a7f3d0;
-    --color-emerald-700: #6ee7b7;
-    --color-emerald-600: #34d399;
-    --color-blue-100: #0c2a5a;
-    --color-blue-900: #bfdbfe;
-    --color-blue-600: #93c5fd;
-    --color-red-100: #4a1212;
-    --color-red-900: #fecaca;
-    --color-red-600: #f87171;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-    --background: #0b1220;
-    --foreground: #f1f5f9;
-    --color-white: #0f172a;
-    --color-black: #f8fafc;
-    --color-slate-50: #0b1220;
-    --color-slate-100: #111a2b;
-    --color-slate-200: #1e293b;
-    --color-slate-300: #334155;
-    --color-slate-400: #7b8ba0;
-    --color-slate-500: #94a3b8;
-    --color-slate-600: #cbd5e1;
-    --color-slate-700: #e2e8f0;
-    --color-slate-800: #f1f5f9;
-    --color-slate-900: #f8fafc;
-    --color-amber-100: #3b2a06;
-    --color-amber-900: #fde68a;
-    --color-amber-800: #fcd34d;
-    --color-amber-700: #fbbf24;
-    --color-emerald-100: #062e21;
-    --color-emerald-900: #a7f3d0;
-    --color-emerald-700: #6ee7b7;
-    --color-emerald-600: #34d399;
-    --color-blue-100: #0c2a5a;
-    --color-blue-900: #bfdbfe;
-    --color-blue-600: #93c5fd;
-    --color-red-100: #4a1212;
-    --color-red-900: #fecaca;
-    --color-red-600: #f87171;
-    color-scheme: dark;
+.dark {
+  --background: #0b1220;
+  --foreground: #f1f5f9;
+  --surface: #0f172a;
+  --surface-muted: #111a2b;
+  --border-color: #1e293b;
+  --muted: #94a3b8;
+  --accent: #f8fafc;
+  --accent-foreground: #0f172a;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
+  --focus: #60a5fa;
+
+  /* Remap Tailwind slate/semantic palette tokens for existing pages in dark mode */
+  --color-white: #0f172a;
+  --color-black: #f8fafc;
+  --color-slate-50: #0b1220;
+  --color-slate-100: #111a2b;
+  --color-slate-200: #1e293b;
+  --color-slate-300: #334155;
+  --color-slate-400: #7b8ba0;
+  --color-slate-500: #94a3b8;
+  --color-slate-600: #cbd5e1;
+  --color-slate-700: #e2e8f0;
+  --color-slate-800: #f1f5f9;
+  --color-slate-900: #f8fafc;
+  --color-amber-50: #2a1d04;
+  --color-amber-100: #3b2a06;
+  --color-amber-900: #fde68a;
+  --color-amber-800: #fcd34d;
+  --color-amber-700: #fbbf24;
+  --color-emerald-50: #041f16;
+  --color-emerald-100: #062e21;
+  --color-emerald-900: #a7f3d0;
+  --color-emerald-700: #6ee7b7;
+  --color-emerald-600: #34d399;
+  --color-blue-50: #091d3e;
+  --color-blue-100: #0c2a5a;
+  --color-blue-900: #bfdbfe;
+  --color-blue-600: #93c5fd;
+  --color-red-50: #330d0d;
+  --color-red-100: #4a1212;
+  --color-red-900: #fecaca;
+  --color-red-600: #f87171;
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border-token: var(--border-color);
+  --color-muted-token: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Visible focus for keyboard users (UI-13). */
@@ -132,8 +136,8 @@ body {
   left: 0.5rem;
   top: -100px;
   z-index: 100;
-  background: #0f172a;
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--accent-foreground);
   padding: 0.5rem 0.75rem;
   border-radius: 0.375rem;
 }
