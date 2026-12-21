@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { AlertTriangle, CheckCircle2, Users } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Users } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
 import { CountUpNumber, RadialGauge } from '@/components/dashboard-motion';
 
@@ -17,8 +17,9 @@ export default function TeamWorkloadPage() {
   const { users, tasks, committees, roleAssignments, activeTerm } = useCsc();
   const [committeeFilter, setCommitteeFilter] = useState<string>('all');
   const [todayStr] = useState(() => localDateStr(new Date()));
+  const [toggledGroups, setToggledGroups] = useState<Record<string, boolean>>({});
 
-  const { officerRows, totalOpen, totalOverdue, capacityPct } = useMemo(() => {
+  const { officerRows, committeeGroups, totalOpen, totalOverdue, capacityPct } = useMemo(() => {
     const activeTasks = tasks.filter((t) => t.status !== 'CANCELLED');
     const scopedTasks =
       committeeFilter === 'all'
@@ -48,7 +49,7 @@ export default function TeamWorkloadPage() {
           user: u,
           roleTitle: assignment?.position_title ?? 'Officer',
           committeeName: committee?.name ?? 'General',
-          committeeId: assignment?.committee_id ?? null,
+          committeeId: assignment?.committee_id ?? 'general',
           todo,
           inProgress,
           review,
@@ -60,7 +61,39 @@ export default function TeamWorkloadPage() {
         };
       })
       .filter((r) => committeeFilter === 'all' || r.committeeId === committeeFilter || r.total > 0)
-      .sort((a, b) => b.open - a.open || b.verified - a.verified);
+      .sort((a, b) => b.overdue - a.overdue || b.open - a.open || b.verified - a.verified);
+
+    const groupMap = new Map<
+      string,
+      {
+        key: string;
+        name: string;
+        rows: typeof rows;
+        openCount: number;
+        overdueCount: number;
+      }
+    >();
+
+    for (const r of rows) {
+      const existing = groupMap.get(r.committeeId);
+      if (existing) {
+        existing.rows.push(r);
+        existing.openCount += r.open;
+        existing.overdueCount += r.overdue;
+      } else {
+        groupMap.set(r.committeeId, {
+          key: r.committeeId,
+          name: r.committeeName,
+          rows: [r],
+          openCount: r.open,
+          overdueCount: r.overdue,
+        });
+      }
+    }
+
+    const groups = Array.from(groupMap.values()).sort(
+      (a, b) => b.overdueCount - a.overdueCount || b.openCount - a.openCount || a.name.localeCompare(b.name)
+    );
 
     const openSum = rows.reduce((sum, r) => sum + r.open, 0);
     const overdueSum = rows.reduce((sum, r) => sum + r.overdue, 0);
@@ -69,11 +102,19 @@ export default function TeamWorkloadPage() {
 
     return {
       officerRows: rows,
+      committeeGroups: groups,
       totalOpen: openSum,
       totalOverdue: overdueSum,
       capacityPct: capPct,
     };
   }, [users, tasks, committees, roleAssignments, activeTerm.id, committeeFilter, todayStr]);
+
+  const anyGroupHasWork = committeeGroups.some((g) => g.openCount > 0 || g.overdueCount > 0);
+  const isGroupOpen = (groupKey: string, idx: number, openCount: number, overdueCount: number) => {
+    if (groupKey in toggledGroups) return toggledGroups[groupKey];
+    if (anyGroupHasWork) return openCount > 0 || overdueCount > 0;
+    return idx === 0;
+  };
 
   const fadeUp = (delay = 0) =>
     shouldReduceMotion
@@ -185,100 +226,155 @@ export default function TeamWorkloadPage() {
         ))}
       </div>
 
-      {/* Officer Workload Bars */}
-      <div className="divide-y divide-[var(--border-color)] overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] shadow-xs">
-        {officerRows.length === 0 ? (
-          <p className="p-8 text-center text-sm text-[var(--muted)]">
-            No officers match this filter.
-          </p>
-        ) : (
-          officerRows.map((row, idx) => {
-            const initials = `${row.user.first_name[0] ?? ''}${row.user.last_name[0] ?? ''}`.toUpperCase();
-            const badgeLabel =
-              row.open >= TARGET_CAPACITY_PER_OFFICER
-                ? 'At Capacity'
-                : row.open >= 3
-                ? 'Balanced'
-                : 'Available';
-            const badgeClass =
-              row.open >= TARGET_CAPACITY_PER_OFFICER
-                ? 'bg-red-100 text-red-700'
-                : row.open >= 3
-                ? 'bg-amber-100 text-amber-800'
-                : 'bg-emerald-100 text-emerald-800';
-
-            const denom = Math.max(row.total, TARGET_CAPACITY_PER_OFFICER);
-            const todoPct = (row.todo / denom) * 100;
-            const ipPct = (row.inProgress / denom) * 100;
-            const revPct = (row.review / denom) * 100;
-            const verPct = (row.verified / denom) * 100;
-
+      {/* Committee-Grouped Collapsible Officer Workload */}
+      {committeeGroups.length === 0 ? (
+        <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--muted)] shadow-xs">
+          No officers match this filter.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {committeeGroups.map((group, groupIdx) => {
+            const open = isGroupOpen(group.key, groupIdx, group.openCount, group.overdueCount);
             return (
-              <motion.div
-                key={row.user.id}
-                initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={
-                  shouldReduceMotion
-                    ? { duration: 0 }
-                    : { duration: 0.22, delay: Math.min(idx * 0.03, 0.24) }
-                }
-                className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between"
+              <section
+                key={group.key}
+                className="overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] shadow-xs"
               >
-                <div className="flex min-w-0 items-center gap-3 md:w-72">
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-muted)] font-mono text-xs font-bold text-[var(--foreground)]">
-                    {initials}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[var(--foreground)]">
-                      {row.user.first_name} {row.user.last_name}
-                    </p>
-                    <p className="truncate text-xs text-[var(--muted)]">
-                      {row.roleTitle} - {row.committeeName}
-                    </p>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() =>
+                    setToggledGroups((prev) => ({
+                      ...prev,
+                      [group.key]: !open,
+                    }))
+                  }
+                  className="flex w-full items-center justify-between gap-3 bg-[var(--surface-muted)]/60 px-4 py-3 text-left transition-colors hover:bg-[var(--surface-muted)]"
+                >
+                  <div className="flex items-center gap-2.5">
+                    {open ? (
+                      <ChevronDown className="h-4 w-4 text-[var(--muted)]" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-[var(--muted)]" aria-hidden="true" />
+                    )}
+                    <span className="text-sm font-semibold text-[var(--foreground)]">
+                      {group.name}
+                    </span>
                   </div>
-                </div>
+                  <div className="flex items-center gap-3 text-xs text-[var(--muted)]">
+                    <span>
+                      {group.rows.length} {group.rows.length === 1 ? 'member' : 'members'}
+                    </span>
+                    <span className="rounded-full bg-[var(--surface)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--foreground)] border border-[var(--border-color)]">
+                      {group.openCount} open
+                    </span>
+                    {group.overdueCount > 0 && (
+                      <span className="rounded-full bg-red-100 px-2.5 py-0.5 font-mono text-[11px] font-bold text-red-700">
+                        {group.overdueCount} overdue
+                      </span>
+                    )}
+                  </div>
+                </button>
 
-                {/* Stacked Bar */}
-                <div className="flex-1 space-y-1.5">
-                  <div className="flex h-3 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
-                    {todoPct > 0 && (
-                      <div style={{ width: `${todoPct}%` }} className="bg-slate-400" title={`Backlog: ${row.todo}`} />
-                    )}
-                    {ipPct > 0 && (
-                      <div style={{ width: `${ipPct}%` }} className="bg-blue-500" title={`In Progress: ${row.inProgress}`} />
-                    )}
-                    {revPct > 0 && (
-                      <div style={{ width: `${revPct}%` }} className="bg-amber-500" title={`Review: ${row.review}`} />
-                    )}
-                    {verPct > 0 && (
-                      <div style={{ width: `${verPct}%` }} className="bg-emerald-500" title={`Verified: ${row.verified}`} />
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-3 font-mono text-[10px] text-[var(--muted)]">
-                    <span>Backlog {row.todo}</span>
-                    <span>Active {row.inProgress}</span>
-                    <span>Review {row.review}</span>
-                    <span>Done {row.verified}</span>
-                    {row.overdue > 0 && (
-                      <span className="font-bold text-red-600">{row.overdue} OVERDUE</span>
-                    )}
-                  </div>
-                </div>
+                {open && (
+                  <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-color)] p-4 lg:grid-cols-2">
+                    {group.rows.map((row, idx) => {
+                      const initials = `${row.user.first_name[0] ?? ''}${row.user.last_name[0] ?? ''}`.toUpperCase();
+                      const badgeLabel =
+                        row.open >= TARGET_CAPACITY_PER_OFFICER
+                          ? 'At Capacity'
+                          : row.open >= 3
+                          ? 'Balanced'
+                          : 'Available';
+                      const badgeClass =
+                        row.open >= TARGET_CAPACITY_PER_OFFICER
+                          ? 'bg-red-100 text-red-700'
+                          : row.open >= 3
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-emerald-100 text-emerald-800';
 
-                <div className="flex shrink-0 items-center gap-2 md:w-36 md:justify-end">
-                  <span className="font-mono text-xs font-bold text-[var(--foreground)]">
-                    {row.utilPct}%
-                  </span>
-                  <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${badgeClass}`}>
-                    {badgeLabel}
-                  </span>
-                </div>
-              </motion.div>
+                      const denom = Math.max(row.total, TARGET_CAPACITY_PER_OFFICER);
+                      const todoPct = (row.todo / denom) * 100;
+                      const ipPct = (row.inProgress / denom) * 100;
+                      const revPct = (row.review / denom) * 100;
+                      const verPct = (row.verified / denom) * 100;
+
+                      return (
+                        <motion.div
+                          key={row.user.id}
+                          initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={
+                            shouldReduceMotion
+                              ? { duration: 0 }
+                              : { duration: 0.2, delay: Math.min(idx * 0.02, 0.2) }
+                          }
+                          className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--surface)] p-4"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex min-w-0 items-center gap-3">
+                              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-muted)] font-mono text-xs font-bold text-[var(--foreground)]">
+                                {initials}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-semibold text-[var(--foreground)]">
+                                  {row.user.first_name} {row.user.last_name}
+                                </p>
+                                <p className="truncate text-xs text-[var(--muted)]">
+                                  {row.roleTitle}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-2">
+                              <span className="font-mono text-xs font-bold text-[var(--foreground)]">
+                                {row.utilPct}%
+                              </span>
+                              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${badgeClass}`}>
+                                {badgeLabel}
+                              </span>
+                            </div>
+                          </div>
+
+                          {row.total === 0 ? (
+                            <p className="text-xs text-[var(--muted)]">No tasks yet</p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                                {todoPct > 0 && (
+                                  <div style={{ width: `${todoPct}%` }} className="bg-slate-400" title={`Backlog: ${row.todo}`} />
+                                )}
+                                {ipPct > 0 && (
+                                  <div style={{ width: `${ipPct}%` }} className="bg-blue-500" title={`In Progress: ${row.inProgress}`} />
+                                )}
+                                {revPct > 0 && (
+                                  <div style={{ width: `${revPct}%` }} className="bg-amber-500" title={`Review: ${row.review}`} />
+                                )}
+                                {verPct > 0 && (
+                                  <div style={{ width: `${verPct}%` }} className="bg-emerald-500" title={`Verified: ${row.verified}`} />
+                                )}
+                              </div>
+                              <div className="flex flex-wrap gap-3 font-mono text-[10px] text-[var(--muted)]">
+                                <span>Backlog {row.todo}</span>
+                                <span>Active {row.inProgress}</span>
+                                <span>Review {row.review}</span>
+                                <span>Done {row.verified}</span>
+                                {row.overdue > 0 && (
+                                  <span className="font-bold text-red-600">{row.overdue} OVERDUE</span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
     </div>
   );
 }
