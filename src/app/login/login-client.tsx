@@ -1,9 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Eye, EyeOff } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getSiteUrl } from '@/lib/site-url';
@@ -19,17 +18,16 @@ export default function LoginClient() {
   const shouldReduceMotion = useReducedMotion();
   const errorParam = searchParams.get('error');
 
-  const [method, setMethod] = useState<'password' | 'otp'>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
-  const [otp, setOtp] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(
     errorParam === 'not_provisioned'
       ? 'Not provisioned: your email is not in the CSC invite-only allowlist or your account is inactive.'
-      : null
+      : errorParam === 'temp_password_expired'
+        ? 'Temporary password expired. Ask an admin to reset it.'
+        : null
   );
   const [loading, setLoading] = useState(false);
 
@@ -77,7 +75,7 @@ export default function LoginClient() {
         return;
       }
 
-      router.push(body.mustChangePassword ? '/reset-password' : '/dashboard');
+      router.push(body.mustChangePassword ? '/account/change-password' : '/dashboard');
       router.refresh();
     } catch {
       const offline = typeof navigator !== 'undefined' && !navigator.onLine;
@@ -89,63 +87,6 @@ export default function LoginClient() {
       setLoading(false);
     }
   };
-
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const supabase = createClient();
-    if (!supabase || !email.trim()) return;
-    setLoading(true);
-    setStatusMsg(null);
-
-    await supabase.auth.signInWithOtp({
-      email: email.trim().toLowerCase(),
-      options: { shouldCreateUser: false },
-    });
-
-    setOtpSent(true);
-    setStatusMsg('If that email is provisioned in CSC, a 6-digit verification code has been sent.');
-    setLoading(false);
-  };
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const supabase = createClient();
-    if (!supabase || !otp.trim()) return;
-    setLoading(true);
-    setStatusMsg(null);
-
-    const { data, error } = await supabase.auth.verifyOtp({
-      email: email.trim().toLowerCase(),
-      token: otp.trim(),
-      type: 'email',
-    });
-
-    if (error || !data.user) {
-      setStatusMsg('Invalid or expired verification code.');
-      setLoading(false);
-      return;
-    }
-
-    await supabase.rpc('link_verified_auth_user');
-
-    const { data: appUser } = await supabase
-      .from('users')
-      .select('id, is_active, must_change_password')
-      .eq('supabase_auth_id', data.user.id)
-      .maybeSingle();
-
-    if (!appUser || !appUser.is_active) {
-      await supabase.auth.signOut();
-      setStatusMsg('Not provisioned: your email is not in the CSC invite-only allowlist.');
-      setLoading(false);
-      return;
-    }
-
-    router.push(appUser.must_change_password ? '/reset-password' : '/dashboard');
-    router.refresh();
-  };
-
-  const tabTransition = shouldReduceMotion ? { duration: 0 } : { duration: 0.22, ease: 'easeOut' as const };
 
   return (
     <div className="grid min-h-screen grid-cols-1 bg-[var(--background)] md:grid-cols-2">
@@ -204,166 +145,61 @@ export default function LoginClient() {
             </div>
           )}
 
-          {/* Method Tabs with animated pill slide */}
-          <div className="relative grid grid-cols-2 rounded-full bg-[var(--surface-muted)] p-1 text-xs font-semibold">
-            {(['password', 'otp'] as const).map((tab) => {
-              const active = method === tab;
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => {
-                    setMethod(tab);
-                    setStatusMsg(null);
-                  }}
-                  className={`relative z-10 rounded-full py-2 transition-colors ${
-                    active ? 'text-[var(--foreground)]' : 'text-[var(--muted)] hover:text-[var(--foreground)]'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="login-tab-pill"
-                      transition={shouldReduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 -z-10 rounded-full bg-[var(--surface)] shadow-xs"
-                    />
-                  )}
-                  {tab === 'password' ? 'Password' : 'Email code'}
-                </button>
-              );
-            })}
-          </div>
+          <form onSubmit={handlePasswordLogin} className="space-y-3">
+            <input
+              type="email"
+              required
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className={INPUT_CLASS}
+            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                className={`${INPUT_CLASS} pr-10`}
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--muted)] hover:text-[var(--foreground)]"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
 
-          <div className="relative overflow-hidden">
-            <AnimatePresence mode="wait" initial={false}>
-              {method === 'password' ? (
-                <motion.form
-                  key="password-form"
-                  onSubmit={handlePasswordLogin}
-                  initial={shouldReduceMotion ? false : { opacity: 0, x: -12 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, x: 12 }}
-                  transition={tabTransition}
-                  className="space-y-3"
-                >
-                  <input
-                    type="email"
-                    required
-                    autoComplete="username"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className={INPUT_CLASS}
-                  />
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Password"
-                      className={`${INPUT_CLASS} pr-10`}
-                    />
-                    <button
-                      type="button"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--muted)] hover:text-[var(--foreground)]"
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
+            <div className="flex items-start justify-between gap-2 pt-0.5">
+              <label className="flex cursor-pointer items-start gap-2 text-xs text-[var(--foreground)]">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="mt-0.5 rounded border-[var(--border-color)]"
+                />
+                <span>
+                  <span className="font-medium">Remember me</span>
+                  <span className="block text-[11px] text-[var(--muted)]">
+                    Don&apos;t use on shared computers.
+                  </span>
+                </span>
+              </label>
+            </div>
 
-                  <div className="flex items-start justify-between gap-2 pt-0.5">
-                    <label className="flex cursor-pointer items-start gap-2 text-xs text-[var(--foreground)]">
-                      <input
-                        type="checkbox"
-                        checked={rememberMe}
-                        onChange={(e) => setRememberMe(e.target.checked)}
-                        className="mt-0.5 rounded border-[var(--border-color)]"
-                      />
-                      <span>
-                        <span className="font-medium">Remember me</span>
-                        <span className="block text-[11px] text-[var(--muted)]">
-                          Don&apos;t use on shared computers.
-                        </span>
-                      </span>
-                    </label>
-
-                    <Link
-                      href="/forgot-password"
-                      className="shrink-0 text-xs font-medium text-[var(--muted)] hover:text-[var(--foreground)] hover:underline"
-                    >
-                      Forgot password?
-                    </Link>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full rounded-full bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-foreground)] transition-opacity hover:opacity-90 disabled:opacity-50"
-                  >
-                    Sign In
-                  </button>
-                </motion.form>
-              ) : !otpSent ? (
-                <motion.form
-                  key="otp-send-form"
-                  onSubmit={handleSendOtp}
-                  initial={shouldReduceMotion ? false : { opacity: 0, x: 12 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, x: -12 }}
-                  transition={tabTransition}
-                  className="space-y-3"
-                >
-                  <input
-                    type="email"
-                    required
-                    autoComplete="username"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    className={INPUT_CLASS}
-                  />
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full rounded-full bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-foreground)] transition-opacity hover:opacity-90 disabled:opacity-50"
-                  >
-                    Send 6-Digit Code
-                  </button>
-                </motion.form>
-              ) : (
-                <motion.form
-                  key="otp-verify-form"
-                  onSubmit={handleVerifyOtp}
-                  initial={shouldReduceMotion ? false : { opacity: 0, x: 12 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, x: -12 }}
-                  transition={tabTransition}
-                  className="space-y-3"
-                >
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    required
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value)}
-                    placeholder="6-digit code"
-                    className={`${INPUT_CLASS} font-mono tracking-widest`}
-                  />
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    Verify Code
-                  </button>
-                </motion.form>
-              )}
-            </AnimatePresence>
-          </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-full bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[var(--accent-foreground)] transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              Sign In
+            </button>
+          </form>
 
           {enableGoogle && (
             <>

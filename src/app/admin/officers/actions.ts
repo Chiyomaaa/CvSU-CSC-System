@@ -1,10 +1,47 @@
 'use server';
 
 import 'server-only';
-import crypto from 'crypto';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
+import { generateTempPassword } from '@/lib/temp-password.mjs';
+import { parseOfficerCsv } from '@/lib/officer-csv.mjs';
 import { PermissionProfile, PositionType } from '@/lib/types';
+
+const VALID_POSITIONS = new Set<PositionType>([
+  'PRESIDENT',
+  'VP_INTERNAL',
+  'VP_EXTERNAL',
+  'SECRETARY',
+  'TREASURER',
+  'AUDITOR',
+  'EVENT_COORDINATOR',
+  'EVENT_DESIGNER',
+  'PHOTOGRAPHER',
+  'VIDEOGRAPHER',
+  'SOCIAL_MEDIA_MANAGER',
+  'SCA_MANAGER',
+  'LAYOUT_ARTIST',
+  'CAPTION_WRITER',
+  'SECRETARIAT_OFFICER',
+  'FINANCE_STAFF',
+  'SPONSORSHIP_OFFICER',
+  'MEMBERSHIP_OFFICER',
+  'PROPERTY_MANAGER',
+  'INTERNAL_AFFAIRS_OFFICER',
+  'EXTERNAL_AFFAIRS_OFFICER',
+  'FACULTY_ADVISER',
+]);
+
+const VALID_PROFILES = new Set<PermissionProfile>([
+  'EXEC_BOARD',
+  'COMMITTEE_LEAD',
+  'CREATIVE_STAFF',
+  'SECRETARIAT',
+  'FINANCE_STAFF',
+  'AFFAIRS_STAFF',
+]);
+
+const TEMP_PASSWORD_TTL_MS = 72 * 60 * 60 * 1000;
 
 export interface AddOfficerInput {
   student_number: string;
@@ -87,16 +124,17 @@ async function verifyAdminCaller() {
   return { caller, activeTerm, admin };
 }
 
-export async function addOfficerAction(input: AddOfficerInput): Promise<{
+type AdminCtx = Exclude<Awaited<ReturnType<typeof verifyAdminCaller>>, { error: string }>;
+
+async function provisionSingleOfficer(
+  ctx: AdminCtx,
+  input: AddOfficerInput
+): Promise<{
   ok: boolean;
   error?: string;
   tempPassword?: string;
   email?: string;
 }> {
-  const ctx = await verifyAdminCaller();
-  if ('error' in ctx) {
-    return { ok: false, error: ctx.error };
-  }
   const { caller, activeTerm, admin } = ctx;
 
   if ((input.profile === 'EXEC_BOARD' || input.is_steward) && !caller.is_steward) {
@@ -110,11 +148,15 @@ export async function addOfficerAction(input: AddOfficerInput): Promise<{
   }
 
   const normalizedEmail = input.email.trim().toLowerCase();
-  const tempPassword = crypto.randomBytes(12).toString('base64url');
+  if (!normalizedEmail || !normalizedEmail.includes('@')) {
+    return { ok: false, error: 'Invalid email address.' };
+  }
+
+  const tempPassword = generateTempPassword();
+  const expiresAt = new Date(Date.now() + TEMP_PASSWORD_TTL_MS).toISOString();
   let authUserId: string | null = null;
   let createdNewAuth = false;
 
-  // 1. Create or reuse existing Supabase Auth account
   const { data: createdAuth, error: authErr } = await admin.auth.admin.createUser({
     email: normalizedEmail,
     password: tempPassword,
@@ -142,7 +184,6 @@ export async function addOfficerAction(input: AddOfficerInput): Promise<{
     authUserId = existingAuth.id;
   }
 
-  // 2. Upsert public.users
   const { data: upsertedUser, error: userErr } = await admin
     .from('users')
     .upsert(
@@ -155,6 +196,7 @@ export async function addOfficerAction(input: AddOfficerInput): Promise<{
         is_steward: caller.is_steward ? Boolean(input.is_steward) : false,
         is_active: true,
         must_change_password: true,
+        temp_password_expires_at: expiresAt,
       },
       { onConflict: 'email' }
     )
@@ -166,7 +208,6 @@ export async function addOfficerAction(input: AddOfficerInput): Promise<{
     return { ok: false, error: userErr?.message ?? 'Failed to upsert users row.' };
   }
 
-  // 3. Upsert public.user_emails
   const { error: emailErr } = await admin.from('user_emails').upsert(
     {
       user_id: upsertedUser.id,
@@ -185,7 +226,6 @@ export async function addOfficerAction(input: AddOfficerInput): Promise<{
     return { ok: false, error: emailErr.message };
   }
 
-  // 4. Upsert public.term_role_assignments for active term
   const { error: roleErr } = await admin.from('term_role_assignments').upsert(
     {
       academic_term_id: activeTerm.id,
@@ -205,7 +245,109 @@ export async function addOfficerAction(input: AddOfficerInput): Promise<{
     return { ok: false, error: roleErr.message };
   }
 
+  await admin.rpc('log_admin_officer_action', {
+    p_actor_user_id: caller.id,
+    p_target_user_id: upsertedUser.id,
+    p_action: 'CREATE_OFFICER',
+    p_details: {
+      email: normalizedEmail,
+      profile: input.profile,
+      position: input.position,
+      temp_password_expires_at: expiresAt,
+    },
+  });
+
   return { ok: true, tempPassword, email: normalizedEmail };
+}
+
+export async function addOfficerAction(input: AddOfficerInput): Promise<{
+  ok: boolean;
+  error?: string;
+  tempPassword?: string;
+  email?: string;
+}> {
+  const ctx = await verifyAdminCaller();
+  if ('error' in ctx) {
+    return { ok: false, error: ctx.error };
+  }
+  return provisionSingleOfficer(ctx, input);
+}
+
+export interface BulkOfficerResultItem {
+  lineNumber: number;
+  name: string;
+  email: string;
+  ok: boolean;
+  tempPassword?: string;
+  error?: string;
+}
+
+export async function bulkAddOfficersAction(csvText: string): Promise<{
+  ok: boolean;
+  error?: string;
+  results?: BulkOfficerResultItem[];
+}> {
+  const ctx = await verifyAdminCaller();
+  if ('error' in ctx) {
+    return { ok: false, error: ctx.error };
+  }
+
+  const parsed = parseOfficerCsv(csvText);
+  if (!parsed.ok) {
+    return { ok: false, error: parsed.error };
+  }
+
+  const { data: committees } = await ctx.admin.from('committees').select('id, slug');
+  const slugToId = new Map<string, string>(
+    (committees ?? []).map((c: { id: string; slug: string }) => [c.slug.toLowerCase(), c.id])
+  );
+
+  const results: BulkOfficerResultItem[] = [];
+  for (const row of parsed.rows) {
+    const name = `${row.first_name} ${row.last_name}`.trim();
+    if (!row.first_name || !row.last_name) {
+      results.push({ lineNumber: row.lineNumber, name, email: row.email, ok: false, error: 'Missing first or last name.' });
+      continue;
+    }
+    if (!VALID_POSITIONS.has(row.position as PositionType)) {
+      results.push({ lineNumber: row.lineNumber, name, email: row.email, ok: false, error: `Unknown position: ${row.position}` });
+      continue;
+    }
+    if (!VALID_PROFILES.has(row.profile as PermissionProfile)) {
+      results.push({ lineNumber: row.lineNumber, name, email: row.email, ok: false, error: `Unknown profile: ${row.profile}` });
+      continue;
+    }
+
+    const slug = row.committee_slug.trim().toLowerCase();
+    const committeeId = slug ? slugToId.get(slug) ?? null : null;
+    if (slug && !committeeId) {
+      results.push({ lineNumber: row.lineNumber, name, email: row.email, ok: false, error: `Unknown committee_slug: ${row.committee_slug}` });
+      continue;
+    }
+
+    const res = await provisionSingleOfficer(ctx, {
+      student_number: row.student_number,
+      first_name: row.first_name,
+      last_name: row.last_name,
+      email: row.email,
+      email_kind: row.email_kind === 'personal' ? 'personal' : 'school',
+      committee_id: committeeId,
+      position: row.position as PositionType,
+      profile: row.profile as PermissionProfile,
+      is_steward: false,
+    });
+
+    results.push({
+      lineNumber: row.lineNumber,
+      name,
+      email: res.email ?? row.email,
+      ok: res.ok,
+      tempPassword: res.tempPassword,
+      error: res.error,
+    });
+  }
+
+  return { ok: true, results };
 }
 
 export async function resetTempPasswordAction(targetUserId: string): Promise<{
@@ -218,7 +360,7 @@ export async function resetTempPasswordAction(targetUserId: string): Promise<{
   if ('error' in ctx) {
     return { ok: false, error: ctx.error };
   }
-  const { admin } = ctx;
+  const { caller, admin } = ctx;
 
   const { data: targetUser } = await admin
     .from('users')
@@ -230,7 +372,8 @@ export async function resetTempPasswordAction(targetUserId: string): Promise<{
     return { ok: false, error: 'Target officer is not active or has no linked auth account.' };
   }
 
-  const tempPassword = crypto.randomBytes(12).toString('base64url');
+  const tempPassword = generateTempPassword();
+  const expiresAt = new Date(Date.now() + TEMP_PASSWORD_TTL_MS).toISOString();
   const { error: authErr } = await admin.auth.admin.updateUserById(
     targetUser.supabase_auth_id,
     { password: tempPassword }
@@ -240,15 +383,24 @@ export async function resetTempPasswordAction(targetUserId: string): Promise<{
     return { ok: false, error: authErr.message };
   }
 
-  // Setting must_change_password = true triggers trg_audit_users without ever logging tempPassword
   const { error: updErr } = await admin
     .from('users')
-    .update({ must_change_password: true })
+    .update({ must_change_password: true, temp_password_expires_at: expiresAt })
     .eq('id', targetUser.id);
 
   if (updErr) {
     return { ok: false, error: updErr.message };
   }
+
+  await admin.rpc('log_admin_officer_action', {
+    p_actor_user_id: caller.id,
+    p_target_user_id: targetUser.id,
+    p_action: 'RESET_TEMP_PASSWORD',
+    p_details: {
+      email: targetUser.email,
+      temp_password_expires_at: expiresAt,
+    },
+  });
 
   return { ok: true, tempPassword, email: targetUser.email };
 }

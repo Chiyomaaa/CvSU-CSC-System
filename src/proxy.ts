@@ -56,27 +56,42 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && request.nextUrl.pathname === '/login') {
-    const dashUrl = request.nextUrl.clone();
-    dashUrl.pathname = '/dashboard';
-    return NextResponse.redirect(dashUrl);
-  }
-
-  if (
-    user &&
-    !request.nextUrl.pathname.startsWith('/reset-password') &&
-    !request.nextUrl.pathname.startsWith('/api/auth/')
-  ) {
+  if (user) {
     const { data: appUser } = await supabase
       .from('users')
-      .select('must_change_password')
+      .select('must_change_password, temp_password_expires_at')
       .eq('supabase_auth_id', user.id)
       .maybeSingle();
 
     if (appUser?.must_change_password) {
-      const resetUrl = request.nextUrl.clone();
-      resetUrl.pathname = '/reset-password';
-      return NextResponse.redirect(resetUrl);
+      const isExpired =
+        Boolean(appUser.temp_password_expires_at) &&
+        new Date(appUser.temp_password_expires_at as string).getTime() <= Date.now();
+
+      if (isExpired) {
+        await supabase.auth.signOut();
+        const loginUrl = request.nextUrl.clone();
+        loginUrl.pathname = '/login';
+        loginUrl.searchParams.set('error', 'temp_password_expired');
+        return NextResponse.redirect(loginUrl);
+      }
+
+      if (
+        !request.nextUrl.pathname.startsWith('/account/change-password') &&
+        !request.nextUrl.pathname.startsWith('/api/auth/')
+      ) {
+        const changeUrl = request.nextUrl.clone();
+        changeUrl.pathname = '/account/change-password';
+        return NextResponse.redirect(changeUrl);
+      }
+
+      return supabaseResponse;
+    }
+
+    if (request.nextUrl.pathname === '/login') {
+      const dashUrl = request.nextUrl.clone();
+      dashUrl.pathname = '/dashboard';
+      return NextResponse.redirect(dashUrl);
     }
   }
 

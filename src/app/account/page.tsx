@@ -101,6 +101,12 @@ export default function AccountPage() {
             ))}
           </ul>
         </div>
+        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <p className="font-semibold">Check your details</p>
+          <p className="mt-0.5">
+            Make sure your student number and <span className="font-mono">@cvsu.edu.ph</span> email above match your official records. If either is missing, a placeholder, or misspelled, contact an admin to update it (Google sign-in requires an exact email match).
+          </p>
+        </div>
       </div>
 
       <form onSubmit={handlePasswordChange} className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">

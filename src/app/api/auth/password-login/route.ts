@@ -133,7 +133,7 @@ export async function POST(request: Request) {
 
   const { data: appUser } = await supabase
     .from('users')
-    .select('id, is_active, is_steward, must_change_password')
+    .select('id, is_active, is_steward, must_change_password, temp_password_expires_at')
     .eq('supabase_auth_id', data.user.id)
     .maybeSingle();
 
@@ -145,6 +145,18 @@ export async function POST(request: Request) {
       {
         error: `Your account is signed in but not fully set up. Contact an admin and quote Ref: ${refCode}`,
       },
+      { status: 403 }
+    );
+  }
+
+  if (
+    appUser.must_change_password &&
+    appUser.temp_password_expires_at &&
+    new Date(appUser.temp_password_expires_at).getTime() <= Date.now()
+  ) {
+    await supabase.auth.signOut();
+    return NextResponse.json(
+      { error: 'Temporary password expired. Ask an admin to reset it.' },
       { status: 403 }
     );
   }

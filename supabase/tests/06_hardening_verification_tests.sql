@@ -59,8 +59,13 @@ BEGIN
         IF SQLERRM LIKE 'FAIL:%' THEN RAISE; END IF;
     END;
 
-    -- 3. Normal user CAN clear must_change_password = FALSE
-    UPDATE public.users SET must_change_password = FALSE WHERE id = 'aaaaaaaa-0000-0000-0000-000000000055';
+    -- 3. Normal user CANNOT clear must_change_password = FALSE (only service_role server action can)
+    BEGIN
+        UPDATE public.users SET must_change_password = FALSE WHERE id = 'aaaaaaaa-0000-0000-0000-000000000055';
+        RAISE EXCEPTION 'FAIL: Normal user was able to clear must_change_password';
+    EXCEPTION WHEN insufficient_privilege OR others THEN
+        IF SQLERRM LIKE 'FAIL:%' THEN RAISE; END IF;
+    END;
     RESET ROLE;
 END $$;
 
