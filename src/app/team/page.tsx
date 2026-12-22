@@ -137,7 +137,7 @@ export default function TeamWorkloadPage() {
       </div>
 
       {/* KPI Summary Strip */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div data-tour="team-summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <motion.div
           {...fadeUp(0)}
           className="flex items-center justify-between gap-4 rounded-2xl border border-neutral-800 bg-neutral-950 p-5 text-white shadow-sm sm:col-span-2 lg:col-span-1"
@@ -198,7 +198,7 @@ export default function TeamWorkloadPage() {
       </div>
 
       {/* Committee Filter Pills */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-tour="team-filters" className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setCommitteeFilter('all')}
@@ -232,7 +232,7 @@ export default function TeamWorkloadPage() {
           No officers match this filter.
         </div>
       ) : (
-        <div className="space-y-4">
+        <div data-tour="team-rows" className="space-y-4">
           {committeeGroups.map((group, groupIdx) => {
             const open = isGroupOpen(group.key, groupIdx, group.openCount, group.overdueCount);
             return (

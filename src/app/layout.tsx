@@ -5,6 +5,7 @@ import { ThemeProvider } from 'next-themes';
 import './globals.css';
 import { CscProvider } from '@/components/csc-provider';
 import { AppShell } from '@/components/app-shell';
+import { TourProvider } from '@/components/tour-provider';
 import { ToastProvider } from '@/components/ui/toast';
 
 const geistSans = Geist({
@@ -46,7 +47,9 @@ export default function RootLayout({
           <CscProvider>
             <ToastProvider>
               <Suspense fallback={null}>
-                <AppShell>{children}</AppShell>
+                <TourProvider>
+                  <AppShell>{children}</AppShell>
+                </TourProvider>
               </Suspense>
             </ToastProvider>
           </CscProvider>

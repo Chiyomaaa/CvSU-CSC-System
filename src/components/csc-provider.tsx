@@ -326,6 +326,20 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
   const addTask = async (task: Omit<Task, 'id' | 'verified_by_user_id' | 'verified_at'>) => {
     const supabase = createClient();
     if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
+    if (task.assigned_to_user_id) {
+      const isEligible = roleAssignments.some(
+        (ra) =>
+          ra.academic_term_id === activeTerm.id &&
+          ra.user_id === task.assigned_to_user_id &&
+          (ra.committee_id === task.committee_id || ra.profile === 'EXEC_BOARD')
+      );
+      if (!isEligible) {
+        return {
+          ok: false,
+          error: 'Assignee must be a member of this committee or EXEC_BOARD for the active term.',
+        };
+      }
+    }
     const { error } = await supabase.from('tasks').insert(task);
     if (error) return { ok: false, error: error.message };
     if (task.assigned_to_user_id) {

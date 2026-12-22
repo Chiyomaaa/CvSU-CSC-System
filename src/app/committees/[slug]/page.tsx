@@ -74,6 +74,8 @@ export default function CommitteeBoardPage() {
     tasks,
     deliverables,
     users,
+    roleAssignments,
+    activeTerm,
     currentUser,
     currentProfile,
     isReadOnly,
@@ -88,7 +90,7 @@ export default function CommitteeBoardPage() {
 
   const [newTitle, setNewTitle] = useState('');
   const [newDeliverableId, setNewDeliverableId] = useState(deliverables[0]?.id ?? '');
-  const [newAssigneeId, setNewAssigneeId] = useState(users[0]?.id ?? '');
+  const [newAssigneeId, setNewAssigneeId] = useState('');
   const [newDueDate, setNewDueDate] = useState('');
   const [proofInputs, setProofInputs] = useState<Record<string, string>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -119,6 +121,34 @@ export default function CommitteeBoardPage() {
   );
   const canVerify = currentProfile === 'EXEC_BOARD' || currentProfile === 'COMMITTEE_LEAD';
 
+  const termAssignments = roleAssignments.filter(
+    (ra) => ra.academic_term_id === activeTerm.id
+  );
+  const committeeMemberIds = new Set(
+    termAssignments
+      .filter((ra) => ra.committee_id === committee.id)
+      .map((ra) => ra.user_id)
+  );
+  const execBoardIds = new Set(
+    termAssignments
+      .filter((ra) => ra.profile === 'EXEC_BOARD')
+      .map((ra) => ra.user_id)
+  );
+
+  const byName = (a: (typeof users)[number], b: (typeof users)[number]) =>
+    `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`);
+
+  const committeeMembers = users
+    .filter((u) => committeeMemberIds.has(u.id))
+    .sort(byName);
+  const execBoardMembers = users
+    .filter((u) => execBoardIds.has(u.id) && !committeeMemberIds.has(u.id))
+    .sort(byName);
+  const eligibleAssignees = [...committeeMembers, ...execBoardMembers];
+  const effectiveAssigneeId = eligibleAssignees.some((u) => u.id === newAssigneeId)
+    ? newAssigneeId
+    : eligibleAssignees[0]?.id ?? '';
+
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || isReadOnly) return;
@@ -128,7 +158,7 @@ export default function CommitteeBoardPage() {
       committee_id: committee.id,
       title: newTitle.trim(),
       description: '',
-      assigned_to_user_id: newAssigneeId || currentUser.id,
+      assigned_to_user_id: effectiveAssigneeId || null,
       proof_attachment_url: null,
       status: 'TODO',
       due_date: newDueDate || null,
@@ -236,6 +266,7 @@ export default function CommitteeBoardPage() {
         <div
           role="group"
           aria-label="Task view mode"
+          data-tour="board-switcher"
           className="inline-flex items-center rounded-full border border-[var(--border-color)] bg-[var(--surface)] p-1"
         >
           {(
@@ -285,6 +316,7 @@ export default function CommitteeBoardPage() {
       {/* Add Task Form */}
       <form
         onSubmit={handleCreateTask}
+        data-tour="add-task-form"
         className="grid grid-cols-1 gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-3 shadow-xs sm:grid-cols-2 lg:grid-cols-5"
       >
         <input
@@ -311,17 +343,26 @@ export default function CommitteeBoardPage() {
         </select>
         <div className="flex gap-2">
           <select
-            value={newAssigneeId}
+            value={effectiveAssigneeId}
             onChange={(e) => setNewAssigneeId(e.target.value)}
             disabled={isReadOnly}
             aria-label="Assignee"
             className="w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2 py-1.5 text-xs text-[var(--foreground)]"
           >
-            {users.map((u) => (
+            {committeeMembers.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.first_name} {u.last_name}
               </option>
             ))}
+            {execBoardMembers.length > 0 && (
+              <optgroup label="Exec Board">
+                {execBoardMembers.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.first_name} {u.last_name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
           <input
             type="date"
@@ -343,7 +384,7 @@ export default function CommitteeBoardPage() {
 
       {viewMode === 'board' ? (
         /* Kanban View */
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div data-tour="board-columns" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((col) => {
             const colTasks = committeeTasks.filter((t) => t.status === col.status);
             return (

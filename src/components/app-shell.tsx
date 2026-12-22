@@ -23,6 +23,7 @@ import {
   LogOut,
   Menu,
   Package,
+  PlayCircle,
   Search,
   Settings,
   ShieldAlert,
@@ -35,6 +36,7 @@ import { useCsc } from './csc-provider';
 import { IdleTimeout } from './idle-timeout';
 import { ThemeToggle } from './theme-toggle';
 import { CommandSearch } from './command-search';
+import { useTour } from './tour-provider';
 
 type NavGroupKey = 'committees' | 'governance' | 'admin';
 
@@ -83,6 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [accountOpen, setAccountOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Partial<Record<NavGroupKey, boolean>>>({});
+  const { replayCurrentTour } = useTour();
   const activeGroup = getActiveGroupForPath(pathname);
 
   const isGroupOpen = (key: NavGroupKey) => openGroups[key] ?? activeGroup === key;
@@ -113,6 +116,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Allow onboarding tour to open/close the mobile sidebar drawer.
+  useEffect(() => {
+    const onTourMobileNav = (e: Event) => {
+      const open = Boolean((e as CustomEvent<{ open?: boolean }>).detail?.open);
+      setMobileNavOpen(open);
+    };
+    window.addEventListener('csc:tour-mobile-nav', onTourMobileNav);
+    return () => window.removeEventListener('csc:tour-mobile-nav', onTourMobileNav);
   }, []);
 
   // Close popovers on outside click.
@@ -208,6 +221,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Open global search"
+              data-tour="search"
               className="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--border-color)] bg-[var(--surface-muted)] px-3 text-xs text-[var(--muted)] transition-colors hover:text-[var(--foreground)] sm:h-8 sm:w-44 md:w-52 lg:w-56"
             >
               <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -217,10 +231,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </kbd>
             </button>
 
-            <ThemeToggle />
+            <span data-tour="theme-toggle" className="inline-flex">
+              <ThemeToggle />
+            </span>
 
             {/* Notification Bell */}
-            <div className="relative" ref={notifRef}>
+            <div className="relative" ref={notifRef} data-tour="notifications">
               <button
                 type="button"
                 aria-label="Notifications"
@@ -303,7 +319,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* Account Menu */}
-            <div className="relative" ref={accountRef}>
+            <div className="relative" ref={accountRef} data-tour="profile-menu">
               <button
                 type="button"
                 aria-label="Account menu"
@@ -373,6 +389,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <HelpCircle className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
                       Help & Workflows
                     </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        replayCurrentTour();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)]"
+                    >
+                      <PlayCircle className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
+                      Replay tutorial
+                    </button>
                     <Link
                       href="/privacy"
                       onClick={() => setAccountOpen(false)}
@@ -443,7 +470,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* ALWAYS VISIBLE */}
-          <nav className="space-y-1">
+          <nav data-tour="sidebar-main" className="space-y-1">
             <Link href="/dashboard" className={navLinkClass('/dashboard')}>
               <LayoutDashboard className="h-4 w-4" /> Dashboard
             </Link>
@@ -462,7 +489,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           {/* COMMITTEES (collapsible) */}
-          <div className="border-t border-[var(--border-color)] pt-3">
+          <div data-tour="sidebar-committees" className="border-t border-[var(--border-color)] pt-3">
             <button
               type="button"
               onClick={() => toggleGroup('committees')}
