@@ -82,7 +82,12 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
 
       const launch = () => {
         const eligibleSteps = config.steps.filter((step) => {
-          if (step.requiredRole && !step.requiredRole.includes(currentProfile)) return false;
+          if (
+            step.requiredRole &&
+            (currentProfile === 'NO_ACCESS' || !step.requiredRole.includes(currentProfile))
+          ) {
+            return false;
+          }
           const el = document.querySelector(step.selector);
           if (!el) return false;
           return isElementVisible(el);

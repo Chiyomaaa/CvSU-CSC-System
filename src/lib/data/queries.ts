@@ -39,37 +39,58 @@ export interface WorkspaceData {
   notifications: NotificationItem[];
   wikiPages: { id: string; slug: string; title: string }[];
   privacyAcknowledged: boolean | null;
+  errors: string[];
 }
+
+export const EMPTY_WORKSPACE_DATA: WorkspaceData = {
+  terms: [],
+  users: [],
+  currentUser: null,
+  committees: [],
+  roleAssignments: [],
+  objectives: [],
+  deliverables: [],
+  tasks: [],
+  events: [],
+  runningPapers: [],
+  meetingMinutes: [],
+  attendance: [],
+  financeLedger: [],
+  orgAssets: [],
+  custodyLogs: [],
+  auditLogs: [],
+  notifications: [],
+  wikiPages: [],
+  privacyAcknowledged: null,
+  errors: [],
+};
 
 export async function fetchWorkspaceData(): Promise<WorkspaceData> {
   const supabase = createClient();
   if (!supabase) {
-    return {
-      terms: [],
-      users: [],
-      currentUser: null,
-      committees: [],
-      roleAssignments: [],
-      objectives: [],
-      deliverables: [],
-      tasks: [],
-      events: [],
-      runningPapers: [],
-      meetingMinutes: [],
-      attendance: [],
-      financeLedger: [],
-      orgAssets: [],
-      custodyLogs: [],
-      auditLogs: [],
-      notifications: [],
-      wikiPages: [],
-    privacyAcknowledged: null,
-    };
+    const msg = 'Supabase client is not configured.';
+    console.error('[fetchWorkspaceData]', msg);
+    return { ...EMPTY_WORKSPACE_DATA, errors: [msg] };
   }
+
+  const errors: string[] = [];
+  const recordError = (label: string, error: { message: string; code?: string } | null | undefined) => {
+    if (!error) return;
+    const detail = error.code ? `${label} (${error.code}): ${error.message}` : `${label}: ${error.message}`;
+    console.error('[fetchWorkspaceData]', detail);
+    errors.push(detail);
+  };
 
   const {
     data: { user: authUser },
+    error: authError,
   } = await supabase.auth.getUser();
+  if (authError && authError.name !== 'AuthSessionMissingError') {
+    recordError('auth.getUser', authError);
+  }
+  if (!authUser) {
+    return { ...EMPTY_WORKSPACE_DATA, errors };
+  }
 
   const [
     termsRes,
@@ -109,10 +130,34 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
     supabase.from('wiki_pages').select('id, slug, title').order('title'),
   ]);
 
+  recordError('academic_terms', termsRes.error);
+  recordError('users', usersRes.error);
+  recordError('committees', committeesRes.error);
+  recordError('term_role_assignments', rolesRes.error);
+  recordError('term_objectives', objectivesRes.error);
+  recordError('deliverables', deliverablesRes.error);
+  recordError('tasks', tasksRes.error);
+  recordError('events', eventsRes.error);
+  recordError('running_papers', papersRes.error);
+  recordError('meeting_minutes', minutesRes.error);
+  recordError('event_attendance', attendanceRes.error);
+  recordError('finance_ledger', financeRes.error);
+  recordError('org_assets', assetsRes.error);
+  recordError('asset_custody_logs', custodyRes.error);
+  recordError('immutable_audit_log', auditRes.error);
+  recordError('notifications', notifRes.error);
+  recordError('wiki_pages', wikiRes.error);
+
   const users = (usersRes.data ?? []) as User[];
   const currentUser = authUser
     ? users.find((u) => (u as User & { supabase_auth_id?: string }).supabase_auth_id === authUser.id) ?? null
     : null;
+
+  if (authUser && !usersRes.error && !currentUser) {
+    const detail = `No active public.users row matches auth user ${authUser.id}.`;
+    console.error('[fetchWorkspaceData]', detail);
+    errors.push(detail);
+  }
 
   // RLS limits this to the signed-in user's own rows.
   let privacyAcknowledged: boolean | null = null;
@@ -122,6 +167,7 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
       .select('id')
       .eq('notice_version', NOTICE_VERSION)
       .limit(1);
+    recordError('privacy_acknowledgements', ackRes.error);
     privacyAcknowledged = !ackRes.error && (ackRes.data?.length ?? 0) > 0;
   }
 
@@ -145,5 +191,6 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
     notifications: (notifRes.data ?? []) as NotificationItem[],
     wikiPages: (wikiRes.data ?? []) as { id: string; slug: string; title: string }[],
     privacyAcknowledged,
+    errors,
   };
 }

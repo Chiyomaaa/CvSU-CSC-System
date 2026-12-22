@@ -1,8 +1,8 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { fetchWorkspaceData } from '@/lib/data/queries';
+import { EMPTY_WORKSPACE_DATA, fetchWorkspaceData, type WorkspaceData } from '@/lib/data/queries';
 import {
   AcademicTerm,
   AssetCustodyLog,
@@ -35,7 +35,8 @@ interface CscContextValue {
   users: User[];
   currentUser: User;
   currentAssignment: TermRoleAssignment | undefined;
-  currentProfile: PermissionProfile | 'STEWARD';
+  currentProfile: PermissionProfile | 'STEWARD' | 'NO_ACCESS';
+  workspaceErrors: string[];
   committees: Committee[];
   roleAssignments: TermRoleAssignment[];
   objectives: TermObjective[];
@@ -132,10 +133,10 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [wikiPages, setWikiPages] = useState<{ id: string; slug: string; title: string }[]>([]);
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState<boolean | null>(null);
+  const [workspaceErrors, setWorkspaceErrors] = useState<string[]>([]);
+  const fetchSeqRef = useRef(0);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    const data = await fetchWorkspaceData();
+  const applyWorkspaceData = useCallback((data: WorkspaceData) => {
     setTerms(data.terms);
     setUsers(data.users);
     setCurrentUser(data.currentUser ?? FALLBACK_USER);
@@ -155,46 +156,63 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
     setNotifications(data.notifications);
     setWikiPages(data.wikiPages);
     setPrivacyAcknowledged(data.privacyAcknowledged);
+    setWorkspaceErrors(data.errors);
     setActiveTermId((prev) => {
+      if (data.terms.length === 0) return '';
       if (prev && data.terms.some((t) => t.id === prev)) return prev;
       return data.terms.find((t) => t.is_active)?.id ?? data.terms[0]?.id ?? '';
     });
-    setLoading(false);
   }, []);
+
+  const clearWorkspaceData = useCallback(() => {
+    fetchSeqRef.current += 1;
+    applyWorkspaceData(EMPTY_WORKSPACE_DATA);
+    setLoading(false);
+  }, [applyWorkspaceData]);
+
+  const refresh = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
+    setLoading(true);
+    const data = await fetchWorkspaceData();
+    if (seq !== fetchSeqRef.current) return;
+    applyWorkspaceData(data);
+    setLoading(false);
+  }, [applyWorkspaceData]);
 
   useEffect(() => {
     let active = true;
+    const seq = ++fetchSeqRef.current;
     fetchWorkspaceData().then((data) => {
-      if (!active) return;
-      setTerms(data.terms);
-      setUsers(data.users);
-      setCurrentUser(data.currentUser ?? FALLBACK_USER);
-      setCommittees(data.committees);
-      setRoleAssignments(data.roleAssignments);
-      setObjectives(data.objectives);
-      setDeliverables(data.deliverables);
-      setTasks(data.tasks);
-      setEvents(data.events);
-      setRunningPapers(data.runningPapers);
-      setMeetingMinutes(data.meetingMinutes);
-      setAttendance(data.attendance);
-      setFinanceLedger(data.financeLedger);
-      setOrgAssets(data.orgAssets);
-      setCustodyLogs(data.custodyLogs);
-      setAuditLogs(data.auditLogs);
-      setNotifications(data.notifications);
-      setWikiPages(data.wikiPages);
-      setPrivacyAcknowledged(data.privacyAcknowledged);
-      setActiveTermId((prev) => {
-        if (prev && data.terms.some((t) => t.id === prev)) return prev;
-        return data.terms.find((t) => t.is_active)?.id ?? data.terms[0]?.id ?? '';
-      });
+      if (!active || seq !== fetchSeqRef.current) return;
+      applyWorkspaceData(data);
       setLoading(false);
     });
+
+    const supabase = createClient();
+    if (!supabase) {
+      return () => {
+        active = false;
+      };
+    }
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (!active) return;
+      if (event === 'SIGNED_OUT') {
+        clearWorkspaceData();
+        return;
+      }
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        void refresh();
+      }
+    });
+
     return () => {
       active = false;
+      subscription.unsubscribe();
     };
-  }, []);
+  }, [applyWorkspaceData, clearWorkspaceData, refresh]);
 
   const activeTerm = useMemo(
     () => terms.find((t) => t.id === activeTermId) ?? terms[0] ?? FALLBACK_TERM,
@@ -208,9 +226,9 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
     [roleAssignments, activeTerm.id, currentUser.id]
   );
 
-  const currentProfile: PermissionProfile | 'STEWARD' = currentUser.is_steward
+  const currentProfile: PermissionProfile | 'STEWARD' | 'NO_ACCESS' = currentUser.is_steward
     ? 'STEWARD'
-    : currentAssignment?.profile ?? 'AFFAIRS_STAFF';
+    : currentAssignment?.profile ?? 'NO_ACCESS';
 
   const markNotificationRead = async (id: string) => {
     const supabase = createClient();
@@ -327,6 +345,13 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
     const supabase = createClient();
     if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
     if (task.assigned_to_user_id) {
+      const assignee = users.find((u) => u.id === task.assigned_to_user_id);
+      if (assignee && (assignee.is_steward || assignee.student_number.startsWith('TEST-'))) {
+        return {
+          ok: false,
+          error: 'Tasks cannot be assigned to steward or test accounts.',
+        };
+      }
       const isEligible = roleAssignments.some(
         (ra) =>
           ra.academic_term_id === activeTerm.id &&
@@ -495,6 +520,7 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
         currentUser,
         currentAssignment,
         currentProfile,
+        workspaceErrors,
         committees,
         roleAssignments,
         objectives,

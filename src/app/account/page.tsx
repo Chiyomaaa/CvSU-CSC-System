@@ -88,7 +88,8 @@ export default function AccountPage() {
         <p>
           <span className="font-semibold">Active Role:</span>{' '}
           <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs">
-            {(currentAssignment as { position?: string } | undefined)?.position ?? currentProfile}
+            {(currentAssignment as { position?: string } | undefined)?.position ??
+              (currentProfile === 'NO_ACCESS' ? 'No access' : currentProfile)}
           </span>
         </p>
         <div>

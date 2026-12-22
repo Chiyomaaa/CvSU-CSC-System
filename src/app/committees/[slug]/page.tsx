@@ -138,10 +138,13 @@ export default function CommitteeBoardPage() {
   const byName = (a: (typeof users)[number], b: (typeof users)[number]) =>
     `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`);
 
-  const committeeMembers = users
+  const assignableUsers = users.filter(
+    (u) => !u.is_steward && !u.student_number.startsWith('TEST-')
+  );
+  const committeeMembers = assignableUsers
     .filter((u) => committeeMemberIds.has(u.id))
     .sort(byName);
-  const execBoardMembers = users
+  const execBoardMembers = assignableUsers
     .filter((u) => execBoardIds.has(u.id) && !committeeMemberIds.has(u.id))
     .sort(byName);
   const eligibleAssignees = [...committeeMembers, ...execBoardMembers];

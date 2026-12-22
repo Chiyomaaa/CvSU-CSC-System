@@ -70,6 +70,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     currentUser,
     currentAssignment,
     currentProfile,
+    workspaceErrors,
     committees,
     tasks,
     runningPapers,
@@ -177,7 +178,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const unreadCount = notifications.filter((n) => !n.is_read).length;
   const userInitials = `${currentUser.first_name?.[0] ?? ''}${currentUser.last_name?.[0] ?? ''}`.toUpperCase() || 'U';
   const positionLabel =
-    (currentAssignment as { position?: string } | undefined)?.position ?? currentProfile;
+    (currentAssignment as { position?: string } | undefined)?.position ??
+    (currentProfile === 'NO_ACCESS' ? 'No access' : currentProfile);
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--background)] text-[var(--foreground)]">
@@ -613,13 +615,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {!canViewFinance && (
             <div className="flex items-start gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] p-2.5 text-[11px] text-[var(--muted)]">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>Finance & Property modules are hidden for {currentProfile}.</span>
+              <span>
+                {currentProfile === 'NO_ACCESS'
+                  ? 'No active role assigned. Access to restricted modules is disabled.'
+                  : `Finance & Property modules are hidden for ${currentProfile}.`}
+              </span>
             </div>
           )}
         </aside>
 
         {/* Main Workspace */}
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
+          {workspaceErrors.length > 0 && (
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+            >
+              <p className="font-semibold">Some workspace data failed to load:</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4 font-mono text-[11px]">
+                {workspaceErrors.map((err, idx) => (
+                  <li key={idx}>{err}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <motion.div
             key={pathname}
             initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
