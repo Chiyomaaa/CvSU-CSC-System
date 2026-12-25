@@ -29,7 +29,8 @@ export type PositionType =
   | 'PROPERTY_MANAGER'
   | 'INTERNAL_AFFAIRS_OFFICER'
   | 'EXTERNAL_AFFAIRS_OFFICER'
-  | 'FACULTY_ADVISER';
+  | 'FACULTY_ADVISER'
+  | 'SYSTEM_ADMIN';
 
 export type DeliverableStatus = 'DRAFT' | 'IN_PROGRESS' | 'FOR_VERIFICATION' | 'VERIFIED' | 'CANCELLED';
 

@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { EMPTY_WORKSPACE_DATA, fetchWorkspaceData, type WorkspaceData } from '@/lib/data/queries';
+import { type ViewAsState } from '@/lib/view-as';
 import {
   AcademicTerm,
   AssetCustodyLog,
@@ -36,6 +37,10 @@ interface CscContextValue {
   currentUser: User;
   currentAssignment: TermRoleAssignment | undefined;
   currentProfile: PermissionProfile | 'STEWARD' | 'NO_ACCESS';
+  canViewAs: boolean;
+  viewAs: ViewAsState | null;
+  setViewAs: (next: ViewAsState) => Promise<{ ok: boolean; error?: string }>;
+  exitViewAs: () => Promise<void>;
   workspaceErrors: string[];
   committees: Committee[];
   roleAssignments: TermRoleAssignment[];
@@ -134,7 +139,26 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
   const [wikiPages, setWikiPages] = useState<{ id: string; slug: string; title: string }[]>([]);
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState<boolean | null>(null);
   const [workspaceErrors, setWorkspaceErrors] = useState<string[]>([]);
+  const [canViewAs, setCanViewAs] = useState(false);
+  const [viewAs, setViewAsState] = useState<ViewAsState | null>(null);
   const fetchSeqRef = useRef(0);
+
+  const fetchViewAsState = useCallback(async () => {
+    try {
+      const res = await fetch('/api/view-as', { cache: 'no-store' });
+      if (!res.ok) {
+        setCanViewAs(false);
+        setViewAsState(null);
+        return;
+      }
+      const body = (await res.json()) as { canViewAs?: boolean; viewAs?: ViewAsState | null };
+      setCanViewAs(Boolean(body.canViewAs));
+      setViewAsState(body.canViewAs ? body.viewAs ?? null : null);
+    } catch {
+      setCanViewAs(false);
+      setViewAsState(null);
+    }
+  }, []);
 
   const applyWorkspaceData = useCallback((data: WorkspaceData) => {
     setTerms(data.terms);
@@ -167,6 +191,8 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
   const clearWorkspaceData = useCallback(() => {
     fetchSeqRef.current += 1;
     applyWorkspaceData(EMPTY_WORKSPACE_DATA);
+    setCanViewAs(false);
+    setViewAsState(null);
     setLoading(false);
   }, [applyWorkspaceData]);
 
@@ -176,8 +202,9 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
     const data = await fetchWorkspaceData();
     if (seq !== fetchSeqRef.current) return;
     applyWorkspaceData(data);
+    void fetchViewAsState();
     setLoading(false);
-  }, [applyWorkspaceData]);
+  }, [applyWorkspaceData, fetchViewAsState]);
 
   useEffect(() => {
     let active = true;
@@ -185,6 +212,7 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
     fetchWorkspaceData().then((data) => {
       if (!active || seq !== fetchSeqRef.current) return;
       applyWorkspaceData(data);
+      void fetchViewAsState();
       setLoading(false);
     });
 
@@ -212,25 +240,68 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
       active = false;
       subscription.unsubscribe();
     };
-  }, [applyWorkspaceData, clearWorkspaceData, refresh]);
+  }, [applyWorkspaceData, clearWorkspaceData, fetchViewAsState, refresh]);
 
   const activeTerm = useMemo(
     () => terms.find((t) => t.id === activeTermId) ?? terms[0] ?? FALLBACK_TERM,
     [terms, activeTermId]
   );
 
-  const isReadOnly = activeTerm.is_frozen || !activeTerm.is_active;
+  const setViewAs = useCallback(async (next: ViewAsState) => {
+    try {
+      const res = await fetch('/api/view-as', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(next),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string; viewAs?: ViewAsState | null };
+      if (!res.ok) {
+        return { ok: false, error: body.error ?? 'Could not switch role.' };
+      }
+      setViewAsState(body.viewAs ?? next);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Unable to reach the server.' };
+    }
+  }, []);
 
-  const currentAssignment = useMemo(
+  const exitViewAs = useCallback(async () => {
+    try {
+      await fetch('/api/view-as', { method: 'DELETE' });
+    } finally {
+      setViewAsState(null);
+    }
+  }, []);
+
+  const isViewingAs = viewAs !== null;
+  const isReadOnly = isViewingAs || activeTerm.is_frozen || !activeTerm.is_active;
+
+  const realAssignment = useMemo(
     () => roleAssignments.find((ra) => ra.academic_term_id === activeTerm.id && ra.user_id === currentUser.id),
     [roleAssignments, activeTerm.id, currentUser.id]
   );
 
-  const currentProfile: PermissionProfile | 'STEWARD' | 'NO_ACCESS' = currentUser.is_steward
+  const currentAssignment = useMemo<TermRoleAssignment | undefined>(() => {
+    if (!viewAs) return realAssignment;
+    if (viewAs.profile === 'NO_ACCESS') return undefined;
+    return {
+      id: 'view-as-synthetic',
+      academic_term_id: activeTerm.id,
+      user_id: currentUser.id,
+      committee_id: viewAs.committeeId,
+      position_title: `View as ${viewAs.profile}`,
+      profile: viewAs.profile,
+    };
+  }, [viewAs, realAssignment, activeTerm.id, currentUser.id]);
+
+  const currentProfile: PermissionProfile | 'STEWARD' | 'NO_ACCESS' = viewAs
+    ? viewAs.profile
+    : currentUser.is_steward
     ? 'STEWARD'
-    : currentAssignment?.profile ?? 'NO_ACCESS';
+    : realAssignment?.profile ?? 'NO_ACCESS';
 
   const markNotificationRead = async (id: string) => {
+    if (isReadOnly) return;
     const supabase = createClient();
     if (!supabase) return;
     await supabase.from('notifications').update({ is_read: true }).eq('id', id);
@@ -238,6 +309,7 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
   };
 
   const markAllNotificationsRead = async () => {
+    if (isReadOnly) return;
     const supabase = createClient();
     if (!supabase || !currentUser.id) return;
     await supabase
@@ -499,6 +571,9 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
   };
 
   const freezeActiveTerm = async () => {
+    if (isViewingAs) {
+      return { ok: false, blockers: ['Read-only while viewing as another role. Exit View as to make changes.'] };
+    }
     const supabase = createClient();
     if (!supabase) return { ok: false, blockers: ['Supabase client not configured.'] };
     const { error } = await supabase.rpc('freeze_term', { p_term_id: activeTerm.id });
@@ -520,6 +595,10 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
         currentUser,
         currentAssignment,
         currentProfile,
+        canViewAs,
+        viewAs,
+        setViewAs,
+        exitViewAs,
         workspaceErrors,
         committees,
         roleAssignments,

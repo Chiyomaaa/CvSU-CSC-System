@@ -3,12 +3,17 @@
 import 'server-only';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
+import { getActiveViewAs } from '@/lib/view-as-server';
 
 export async function changePasswordAction(input: {
   currentPassword: string;
   newPassword: string;
   confirmPassword: string;
 }): Promise<{ ok: boolean; error?: string }> {
+  if (await getActiveViewAs()) {
+    return { ok: false, error: 'Read-only while viewing as another role. Exit View as to make changes.' };
+  }
+
   const { currentPassword, newPassword, confirmPassword } = input;
 
   if (!currentPassword) {

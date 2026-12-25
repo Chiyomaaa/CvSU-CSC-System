@@ -37,6 +37,7 @@ import { IdleTimeout } from './idle-timeout';
 import { ThemeToggle } from './theme-toggle';
 import { CommandSearch } from './command-search';
 import { useTour } from './tour-provider';
+import { COMMITTEE_SCOPED_PROFILES, VIEW_AS_PROFILES, type ViewAsProfile } from '@/lib/view-as';
 
 type NavGroupKey = 'committees' | 'governance' | 'admin';
 
@@ -70,6 +71,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     currentUser,
     currentAssignment,
     currentProfile,
+    canViewAs,
+    viewAs,
+    setViewAs,
+    exitViewAs,
     workspaceErrors,
     committees,
     tasks,
@@ -86,6 +91,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [accountOpen, setAccountOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Partial<Record<NavGroupKey, boolean>>>({});
+  const [viewAsRole, setViewAsRole] = useState<ViewAsProfile>('CREATIVE_STAFF');
+  const [viewAsCommitteeId, setViewAsCommitteeId] = useState<string>('');
+  const [viewAsError, setViewAsError] = useState<string | null>(null);
   const { replayCurrentTour } = useTour();
   const activeGroup = getActiveGroupForPath(pathname);
 
@@ -343,7 +351,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
 
               {accountOpen && (
-                <div className="fixed inset-x-3 top-20 z-40 rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-2 shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-64">
+                <div className="fixed inset-x-3 top-20 z-40 max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-2 shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:max-h-none sm:w-64 sm:overflow-visible">
                   <div className="border-b border-[var(--border-color)] px-3 py-2.5">
                     <p className="truncate text-xs font-semibold text-[var(--foreground)]">
                       {currentUser.first_name} {currentUser.last_name}
@@ -374,6 +382,81 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       ))}
                     </select>
                   </div>
+
+                  {canViewAs && (
+                    <div className="border-b border-[var(--border-color)] px-3 py-2.5 space-y-2">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                        View as (read-only)
+                      </p>
+                      <select
+                        aria-label="View as role"
+                        value={viewAsRole}
+                        onChange={(e) => {
+                          setViewAsRole(e.target.value as ViewAsProfile);
+                          setViewAsError(null);
+                        }}
+                        className="min-h-[44px] w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] sm:min-h-0"
+                      >
+                        {VIEW_AS_PROFILES.map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
+                      </select>
+                      {COMMITTEE_SCOPED_PROFILES.has(viewAsRole) && (
+                        <select
+                          aria-label="View as committee"
+                          value={viewAsCommitteeId}
+                          onChange={(e) => setViewAsCommitteeId(e.target.value)}
+                          className="min-h-[44px] w-full rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs font-medium text-[var(--foreground)] sm:min-h-0"
+                        >
+                          <option value="">All / No committee</option>
+                          {committees.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {viewAsError && (
+                        <p className="text-[11px] text-red-600">{viewAsError}</p>
+                      )}
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await setViewAs({
+                              profile: viewAsRole,
+                              committeeId: COMMITTEE_SCOPED_PROFILES.has(viewAsRole)
+                                ? viewAsCommitteeId || null
+                                : null,
+                            });
+                            if (!res.ok) {
+                              setViewAsError(res.error ?? 'Failed to switch role.');
+                            } else {
+                              setViewAsError(null);
+                              setAccountOpen(false);
+                            }
+                          }}
+                          className="min-h-[44px] flex-1 rounded-full bg-[var(--accent)] px-3 py-1.5 text-[11px] font-semibold text-[var(--accent-foreground)] hover:opacity-90 sm:min-h-0"
+                        >
+                          Apply
+                        </button>
+                        {viewAs && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await exitViewAs();
+                              setAccountOpen(false);
+                            }}
+                            className="min-h-[44px] rounded-full border border-[var(--border-color)] px-3 py-1.5 text-[11px] font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)] sm:min-h-0"
+                          >
+                            Exit
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="pt-1">
                     <Link
@@ -627,6 +710,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Main Workspace */}
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">
+          {viewAs && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
+            >
+              <span className="font-medium">
+                Viewing as <span className="font-mono font-bold">{viewAs.profile}</span>
+                {viewAs.committeeId &&
+                  ` - ${committees.find((c) => c.id === viewAs.committeeId)?.name ?? 'Committee'}`}{' '}
+                (Read-only)
+              </span>
+              <button
+                type="button"
+                onClick={() => void exitViewAs()}
+                className="min-h-[44px] w-full rounded-full border border-amber-400 bg-white px-3 py-1 text-xs font-semibold text-amber-950 hover:bg-amber-100 sm:min-h-0 sm:w-auto"
+              >
+                Exit
+              </button>
+            </div>
+          )}
           {workspaceErrors.length > 0 && (
             <div
               role="alert"

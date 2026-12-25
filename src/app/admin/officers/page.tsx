@@ -83,6 +83,7 @@ const POSITIONS: PositionType[] = [
   'INTERNAL_AFFAIRS_OFFICER',
   'EXTERNAL_AFFAIRS_OFFICER',
   'FACULTY_ADVISER',
+  'SYSTEM_ADMIN',
 ];
 
 const PROFILES: PermissionProfile[] = [

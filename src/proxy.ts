@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { parseViewAsCookie, VIEW_AS_COOKIE_NAME } from '@/lib/view-as';
 
 const THIRTY_DAYS_SECONDS = 60 * 60 * 24 * 30;
 
@@ -62,6 +63,20 @@ export async function proxy(request: NextRequest) {
       .select('must_change_password, temp_password_expires_at, student_number, student_number_confirmed_at, is_steward')
       .eq('supabase_auth_id', user.id)
       .maybeSingle();
+
+    const isUnsafeMethod = !['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase());
+    const isViewAsExempt =
+      request.nextUrl.pathname.startsWith('/api/view-as') ||
+      request.nextUrl.pathname.startsWith('/api/auth/');
+    const activeViewAs =
+      appUser?.is_steward ? parseViewAsCookie(request.cookies.get(VIEW_AS_COOKIE_NAME)?.value) : null;
+
+    if (isUnsafeMethod && !isViewAsExempt && activeViewAs) {
+      return NextResponse.json(
+        { error: 'Read-only while viewing as another role. Exit View as to make changes.' },
+        { status: 403 }
+      );
+    }
 
     if (appUser?.must_change_password) {
       const isExpired =

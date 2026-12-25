@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { generateTempPassword } from '@/lib/temp-password.mjs';
 import { parseOfficerCsv } from '@/lib/officer-csv.mjs';
 import { PermissionProfile, PositionType } from '@/lib/types';
+import { getActiveViewAs } from '@/lib/view-as-server';
 
 const VALID_POSITIONS = new Set<PositionType>([
   'PRESIDENT',
@@ -31,6 +32,7 @@ const VALID_POSITIONS = new Set<PositionType>([
   'INTERNAL_AFFAIRS_OFFICER',
   'EXTERNAL_AFFAIRS_OFFICER',
   'FACULTY_ADVISER',
+  'SYSTEM_ADMIN',
 ]);
 
 const VALID_PROFILES = new Set<PermissionProfile>([
@@ -64,9 +66,14 @@ const EXEC_POSITIONS: PositionType[] = [
   'TREASURER',
   'AUDITOR',
   'PUBLIC_RELATIONS_OFFICER',
+  'SYSTEM_ADMIN',
 ];
 
 async function verifyAdminCaller() {
+  if (await getActiveViewAs()) {
+    return { error: 'Read-only while viewing as another role. Exit View as to make changes.' as const };
+  }
+
   const supabase = await createClient();
   const {
     data: { user: authUser },
