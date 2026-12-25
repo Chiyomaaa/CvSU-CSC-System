@@ -102,7 +102,7 @@ const FALLBACK_TERM: AcademicTerm = {
 
 const FALLBACK_USER: User = {
   id: '',
-  student_number: '',
+  student_number: null,
   first_name: 'Guest',
   last_name: '',
   email: '',
@@ -346,7 +346,7 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
     if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
     if (task.assigned_to_user_id) {
       const assignee = users.find((u) => u.id === task.assigned_to_user_id);
-      if (assignee && (assignee.is_steward || assignee.student_number.startsWith('TEST-'))) {
+      if (assignee && (assignee.is_steward || (assignee.student_number ?? '').startsWith('TEST-'))) {
         return {
           ok: false,
           error: 'Tasks cannot be assigned to steward or test accounts.',

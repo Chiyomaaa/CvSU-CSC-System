@@ -21,6 +21,7 @@ const AUTH_EXEMPT_PREFIXES = [
   '/forgot-password',
   '/reset-password',
   '/account/change-password',
+  '/account/confirm-student-number',
   '/privacy',
 ];
 

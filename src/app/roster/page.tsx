@@ -43,7 +43,7 @@ export default function RosterPage() {
 
   const rows: RosterRow[] = useMemo(() => {
     return users
-      .filter((u) => !u.is_steward && !u.student_number.startsWith('TEST-'))
+      .filter((u) => !u.is_steward && !(u.student_number ?? '').startsWith('TEST-'))
       .map((u) => {
         const assignment = roleAssignments.find(
           (ra) => ra.academic_term_id === activeTerm.id && ra.user_id === u.id
@@ -61,7 +61,7 @@ export default function RosterPage() {
         const rawPosition = (assignment as { position?: string } | undefined)?.position ?? 'Member';
         return {
           id: u.id,
-          studentNumber: u.student_number,
+          studentNumber: u.student_number ?? 'Unconfirmed',
           name: `${u.first_name} ${u.last_name}`,
           position: formatPositionLabel(rawPosition),
           committeeId: committee?.id ?? 'governance',

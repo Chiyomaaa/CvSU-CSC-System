@@ -84,7 +84,7 @@ export default function AccountPage() {
 
       <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-2 text-sm">
         <p><span className="font-semibold">Name:</span> {currentUser.first_name} {currentUser.last_name}</p>
-        <p><span className="font-semibold">Student No.:</span> <span className="font-mono">{currentUser.student_number}</span></p>
+        <p><span className="font-semibold">Student No.:</span> <span className="font-mono">{currentUser.student_number ?? 'Not set'}</span></p>
         <p>
           <span className="font-semibold">Active Role:</span>{' '}
           <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs">

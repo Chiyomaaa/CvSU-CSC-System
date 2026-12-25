@@ -147,7 +147,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith('/login') ||
     pathname.startsWith('/forgot-password') ||
     pathname.startsWith('/reset-password') ||
-    pathname.startsWith('/account/change-password')
+    pathname.startsWith('/account/change-password') ||
+    pathname.startsWith('/account/confirm-student-number')
   ) {
     return <>{children}</>;
   }

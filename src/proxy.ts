@@ -59,7 +59,7 @@ export async function proxy(request: NextRequest) {
   if (user) {
     const { data: appUser } = await supabase
       .from('users')
-      .select('must_change_password, temp_password_expires_at')
+      .select('must_change_password, temp_password_expires_at, student_number, student_number_confirmed_at, is_steward')
       .eq('supabase_auth_id', user.id)
       .maybeSingle();
 
@@ -86,6 +86,19 @@ export async function proxy(request: NextRequest) {
       }
 
       return supabaseResponse;
+    }
+
+    if (
+      appUser &&
+      !appUser.is_steward &&
+      (!appUser.student_number || !appUser.student_number_confirmed_at) &&
+      !request.nextUrl.pathname.startsWith('/account/confirm-student-number') &&
+      !request.nextUrl.pathname.startsWith('/api/account/student-number') &&
+      !request.nextUrl.pathname.startsWith('/api/auth/')
+    ) {
+      const confirmUrl = request.nextUrl.clone();
+      confirmUrl.pathname = '/account/confirm-student-number';
+      return NextResponse.redirect(confirmUrl);
     }
 
     if (request.nextUrl.pathname === '/login') {

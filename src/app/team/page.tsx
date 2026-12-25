@@ -27,7 +27,7 @@ export default function TeamWorkloadPage() {
         : activeTasks.filter((t) => t.committee_id === committeeFilter);
 
     const rows = users
-      .filter((u) => !u.is_steward && !u.student_number.startsWith('TEST-'))
+      .filter((u) => !u.is_steward && !(u.student_number ?? '').startsWith('TEST-'))
       .map((u) => {
         const userTasks = scopedTasks.filter((t) => t.assigned_to_user_id === u.id);
         const todo = userTasks.filter((t) => t.status === 'TODO').length;

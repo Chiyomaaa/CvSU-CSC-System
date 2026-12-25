@@ -208,7 +208,7 @@ export default function AddOfficerPage() {
       if (!q) return true;
       return (
         row.name.toLowerCase().includes(q) ||
-        row.studentNumber.toLowerCase().includes(q) ||
+        (row.studentNumber ?? '').toLowerCase().includes(q) ||
         row.email.toLowerCase().includes(q)
       );
     });
@@ -225,7 +225,7 @@ export default function AddOfficerPage() {
   const duplicateStudentNumber = useMemo(() => {
     const val = studentNumber.trim().toLowerCase();
     if (!val) return null;
-    return users.find((u) => u.student_number.trim().toLowerCase() === val) ?? null;
+    return users.find((u) => (u.student_number ?? '').trim().toLowerCase() === val) ?? null;
   }, [studentNumber, users]);
 
   const duplicateEmail = useMemo(() => {

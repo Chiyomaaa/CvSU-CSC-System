@@ -139,7 +139,7 @@ export default function CommitteeBoardPage() {
     `${a.first_name} ${a.last_name}`.localeCompare(`${b.first_name} ${b.last_name}`);
 
   const assignableUsers = users.filter(
-    (u) => !u.is_steward && !u.student_number.startsWith('TEST-')
+    (u) => !u.is_steward && !(u.student_number ?? '').startsWith('TEST-')
   );
   const committeeMembers = assignableUsers
     .filter((u) => committeeMemberIds.has(u.id))

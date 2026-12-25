@@ -145,8 +145,12 @@ async function provisionSingleOfficer(
   if (input.profile === 'EXEC_BOARD' && !EXEC_POSITIONS.includes(input.position)) {
     return { ok: false, error: 'Invalid position for EXEC_BOARD profile.' };
   }
-  if (!/^[A-Za-z0-9-]+$/.test(input.student_number.trim())) {
+  const trimmedStudentNumber = (input.student_number ?? '').trim();
+  if (trimmedStudentNumber && !/^[A-Za-z0-9-]+$/.test(trimmedStudentNumber)) {
     return { ok: false, error: 'Invalid student_number format.' };
+  }
+  if (trimmedStudentNumber && /^TEST-/i.test(trimmedStudentNumber) && !caller.is_steward) {
+    return { ok: false, error: 'The TEST- prefix is reserved for admin test accounts.' };
   }
 
   const normalizedEmail = input.email.trim().toLowerCase();
@@ -191,7 +195,7 @@ async function provisionSingleOfficer(
     .upsert(
       {
         supabase_auth_id: authUserId,
-        student_number: input.student_number.trim(),
+        student_number: trimmedStudentNumber || null,
         first_name: input.first_name.trim(),
         last_name: input.last_name.trim(),
         email: normalizedEmail,

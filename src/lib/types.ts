@@ -65,7 +65,8 @@ export interface AcademicTerm {
 
 export interface User {
   id: string;
-  student_number: string;
+  student_number: string | null;
+  student_number_confirmed_at?: string | null;
   first_name: string;
   last_name: string;
   email: string;

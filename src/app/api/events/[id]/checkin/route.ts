@@ -50,9 +50,9 @@ export async function POST(
     );
   }
 
-  if (!sn || !token || !verifyQrToken(eventId, token)) {
+  if (!sn || !/^[A-Za-z0-9-]+$/.test(sn) || /^TEST-/i.test(sn) || !token || !verifyQrToken(eventId, token)) {
     await recordFailedAttempt(rateKey);
-    return NextResponse.json({ error: 'Invalid or expired QR check-in token.' }, { status: 400 });
+    return NextResponse.json({ error: 'Invalid student number or expired QR check-in token.' }, { status: 400 });
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
