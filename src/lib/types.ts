@@ -13,6 +13,7 @@ export type PositionType =
   | 'SECRETARY'
   | 'TREASURER'
   | 'AUDITOR'
+  | 'PUBLIC_RELATIONS_OFFICER'
   | 'EVENT_COORDINATOR'
   | 'EVENT_DESIGNER'
   | 'PHOTOGRAPHER'

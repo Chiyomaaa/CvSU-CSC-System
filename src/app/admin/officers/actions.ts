@@ -14,6 +14,7 @@ const VALID_POSITIONS = new Set<PositionType>([
   'SECRETARY',
   'TREASURER',
   'AUDITOR',
+  'PUBLIC_RELATIONS_OFFICER',
   'EVENT_COORDINATOR',
   'EVENT_DESIGNER',
   'PHOTOGRAPHER',
@@ -62,6 +63,7 @@ const EXEC_POSITIONS: PositionType[] = [
   'SECRETARY',
   'TREASURER',
   'AUDITOR',
+  'PUBLIC_RELATIONS_OFFICER',
 ];
 
 async function verifyAdminCaller() {
