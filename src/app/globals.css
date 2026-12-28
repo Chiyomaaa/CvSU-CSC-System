@@ -124,7 +124,7 @@
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-pixel: var(--font-geist-pixel), var(--font-geist-sans), ui-sans-serif, sans-serif;
-  --font-dot: "Doto", ui-monospace, monospace;
+  --font-dot: var(--font-doto), "Doto", ui-monospace, monospace;
 }
 
 .shell-sidebar-surface {

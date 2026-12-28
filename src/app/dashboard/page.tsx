@@ -173,7 +173,7 @@ export default function DashboardPage() {
             {eyebrowDate}
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-dot tracking-tight text-[var(--foreground)] sm:text-3xl">
+            <h1 className="text-2xl font-dot font-bold tracking-tight text-[var(--foreground)] sm:text-3xl">
               Dashboard
             </h1>
             <span
@@ -187,7 +187,7 @@ export default function DashboardPage() {
             </span>
           </div>
           <p className="font-mono text-xs text-[var(--muted)]">
-            Bottom-up progress rollups for {activeTerm.name} ({activeTerm.short_code}).
+            Bottom-up progress rollups for {activeTerm.name}.
           </p>
         </div>
         <button
