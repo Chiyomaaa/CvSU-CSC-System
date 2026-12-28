@@ -268,10 +268,10 @@ export default function DashboardPage() {
       </motion.div>
 
       {/* KPI Strip: Flat hairline-bordered grid */}
-      <div className="grid grid-cols-1 gap-px overflow-hidden rounded-[2px] border border-[var(--border-color)] bg-[var(--border-color)] sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[2px] border border-[var(--border-color)] bg-[var(--border-color)] lg:grid-cols-4">
         <motion.div
           {...fadeUp(0.1)}
-          className="flex items-center justify-between gap-4 bg-[var(--surface)] p-5 sm:col-span-2 lg:col-span-1"
+          className="col-span-2 flex items-center justify-between gap-4 bg-[var(--surface)] p-4 sm:p-5 lg:col-span-1"
         >
           <div className="min-w-0">
             <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
@@ -290,7 +290,7 @@ export default function DashboardPage() {
 
         <motion.div
           {...fadeUp(0.14)}
-          className="flex flex-col justify-between bg-[var(--surface)] p-5"
+          className="flex flex-col justify-between bg-[var(--surface)] p-4 sm:p-5"
         >
           <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             My Active Tasks
@@ -303,7 +303,7 @@ export default function DashboardPage() {
 
         <motion.div
           {...fadeUp(0.18)}
-          className="flex flex-col justify-between bg-[var(--surface)] p-5"
+          className="flex flex-col justify-between bg-[var(--surface)] p-4 sm:p-5"
         >
           <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             Awaiting Review
@@ -316,7 +316,7 @@ export default function DashboardPage() {
 
         <motion.div
           {...fadeUp(0.22)}
-          className="flex flex-col justify-between bg-[var(--surface)] p-5"
+          className="flex flex-col justify-between bg-[var(--surface)] p-4 sm:p-5"
         >
           <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             Scheduled Events

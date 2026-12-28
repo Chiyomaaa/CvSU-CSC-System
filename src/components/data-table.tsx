@@ -63,7 +63,7 @@ export function DataTable<T>({
           }}
           placeholder={searchPlaceholder}
           aria-label={searchPlaceholder}
-          className="w-full max-w-xs min-h-[44px] rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-black md:min-h-0"
+          className="w-full min-h-[44px] rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-black sm:max-w-xs md:min-h-0"
         />
       )}
 

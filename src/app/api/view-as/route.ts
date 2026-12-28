@@ -88,6 +88,7 @@ export async function POST(request: Request) {
   res.cookies.set(VIEW_AS_COOKIE_NAME, JSON.stringify(state), {
     httpOnly: true,
     sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
     path: '/',
   });
   return res;
