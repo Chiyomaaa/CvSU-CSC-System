@@ -8,6 +8,8 @@ import {
   AcademicTerm,
   AssetCustodyLog,
   AuditLogEntry,
+  CalendarEntry,
+  CalendarEntryType,
   Committee,
   Deliverable,
   EventAttendance,
@@ -24,6 +26,7 @@ import {
   TermObjective,
   TermRoleAssignment,
   User,
+  UserBirthday,
 } from '@/lib/types';
 
 interface CscContextValue {
@@ -57,6 +60,22 @@ interface CscContextValue {
   auditLogs: AuditLogEntry[];
   notifications: NotificationItem[];
   wikiPages: { id: string; slug: string; title: string }[];
+  calendarEntries: CalendarEntry[];
+  userBirthdays: UserBirthday[];
+  addCalendarEntry: (input: {
+    entry_type: CalendarEntryType;
+    title: string;
+    start_date: string;
+    end_date?: string | null;
+    notes?: string | null;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  deleteCalendarEntry: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  saveMyBirthday: (input: {
+    birth_month: number;
+    birth_day: number;
+    is_hidden: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  deleteMyBirthday: () => Promise<{ ok: boolean; error?: string }>;
   markNotificationRead: (id: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
   addObjective: (title: string, description: string) => Promise<{ ok: boolean; error?: string }>;
@@ -137,6 +156,8 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [wikiPages, setWikiPages] = useState<{ id: string; slug: string; title: string }[]>([]);
+  const [calendarEntries, setCalendarEntries] = useState<CalendarEntry[]>([]);
+  const [userBirthdays, setUserBirthdays] = useState<UserBirthday[]>([]);
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState<boolean | null>(null);
   const [workspaceErrors, setWorkspaceErrors] = useState<string[]>([]);
   const [canViewAs, setCanViewAs] = useState(false);
@@ -179,6 +200,8 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
     setAuditLogs(data.auditLogs);
     setNotifications(data.notifications);
     setWikiPages(data.wikiPages);
+    setCalendarEntries(data.calendarEntries);
+    setUserBirthdays(data.userBirthdays);
     setPrivacyAcknowledged(data.privacyAcknowledged);
     setWorkspaceErrors(data.errors);
     setActiveTermId((prev) => {
@@ -582,6 +605,66 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
     return { ok: true, blockers: [] };
   };
 
+  const addCalendarEntry: CscContextValue['addCalendarEntry'] = async (input) => {
+    if (isViewingAs) return { ok: false, error: 'Read-only while viewing as another role.' };
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
+    const isShared = input.entry_type === 'school_event' || input.entry_type === 'holiday';
+    const { error } = await supabase.from('calendar_entries').insert({
+      academic_term_id: activeTerm.id,
+      entry_type: input.entry_type,
+      title: input.title.trim(),
+      notes: input.notes?.trim() || null,
+      start_date: input.start_date,
+      end_date: input.end_date || null,
+      owner_user_id: isShared ? null : currentUser.id,
+      is_hidden: false,
+    });
+    if (error) return { ok: false, error: error.message };
+    await refresh();
+    return { ok: true };
+  };
+
+  const deleteCalendarEntry = async (id: string) => {
+    if (isViewingAs) return { ok: false, error: 'Read-only while viewing as another role.' };
+    const supabase = createClient();
+    if (!supabase || isReadOnly) return { ok: false, error: 'Active term is frozen or read-only.' };
+    const { error } = await supabase.from('calendar_entries').delete().eq('id', id);
+    if (error) return { ok: false, error: error.message };
+    await refresh();
+    return { ok: true };
+  };
+
+  const saveMyBirthday: CscContextValue['saveMyBirthday'] = async (input) => {
+    if (isViewingAs) return { ok: false, error: 'Read-only while viewing as another role.' };
+    const supabase = createClient();
+    if (!supabase || !currentUser.id) {
+      return { ok: false, error: 'Sign in required.' };
+    }
+    const { error } = await supabase.from('user_birthdays').upsert({
+      user_id: currentUser.id,
+      birth_month: input.birth_month,
+      birth_day: input.birth_day,
+      is_hidden: input.is_hidden,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) return { ok: false, error: error.message };
+    await refresh();
+    return { ok: true };
+  };
+
+  const deleteMyBirthday = async () => {
+    if (isViewingAs) return { ok: false, error: 'Read-only while viewing as another role.' };
+    const supabase = createClient();
+    if (!supabase || !currentUser.id) {
+      return { ok: false, error: 'Sign in required.' };
+    }
+    const { error } = await supabase.from('user_birthdays').delete().eq('user_id', currentUser.id);
+    if (error) return { ok: false, error: error.message };
+    await refresh();
+    return { ok: true };
+  };
+
   return (
     <CscContext.Provider
       value={{
@@ -615,6 +698,12 @@ export function CscProvider({ children }: { children: React.ReactNode }) {
         auditLogs,
         notifications,
         wikiPages,
+        calendarEntries,
+        userBirthdays,
+        addCalendarEntry,
+        deleteCalendarEntry,
+        saveMyBirthday,
+        deleteMyBirthday,
         markNotificationRead,
         markAllNotificationsRead,
         addObjective,

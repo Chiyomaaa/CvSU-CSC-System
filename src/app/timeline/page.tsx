@@ -3,15 +3,33 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'motion/react';
-import { ArrowRight, Calendar, Flag, Target } from 'lucide-react';
+import { ArrowRight, Cake, Calendar, Flag, GraduationCap, Plus, Presentation, Sun, Target, Trash2 } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
 import { computeDeliverableReadiness, computeObjectiveProgress } from '@/lib/progress';
+import type { CalendarEntryType } from '@/lib/types';
 
-type TimelineFilter = 'all' | 'objectives' | 'deliverables' | 'events';
+type TimelineFilter =
+  | 'all'
+  | 'objectives'
+  | 'deliverables'
+  | 'org_event'
+  | 'school_event'
+  | 'exam'
+  | 'presentation'
+  | 'holiday'
+  | 'birthday';
 
 interface TimelineRow {
   id: string;
-  kind: 'objective' | 'deliverable' | 'event';
+  kind:
+    | 'objective'
+    | 'deliverable'
+    | 'org_event'
+    | 'school_event'
+    | 'exam'
+    | 'presentation'
+    | 'holiday'
+    | 'birthday';
   title: string;
   subtitle: string;
   status: string;
@@ -20,6 +38,7 @@ interface TimelineRow {
   progress: number;
   href?: string;
   barClass: string;
+  deleteEntryId?: string;
 }
 
 function parseDate(str: string | null | undefined): number | null {
@@ -38,9 +57,32 @@ function formatShortDate(ms: number): string {
 
 export default function TimelinePage() {
   const shouldReduceMotion = useReducedMotion();
-  const { activeTerm, objectives, deliverables, tasks, events, committees } = useCsc();
+  const {
+    activeTerm,
+    objectives,
+    deliverables,
+    tasks,
+    events,
+    committees,
+    users,
+    currentUser,
+    currentProfile,
+    isReadOnly,
+    calendarEntries,
+    userBirthdays,
+    addCalendarEntry,
+    deleteCalendarEntry,
+  } = useCsc();
   const [filter, setFilter] = useState<TimelineFilter>('all');
   const [nowMs] = useState(() => Date.now());
+  const isAdmin = currentProfile === 'EXEC_BOARD' || currentProfile === 'STEWARD';
+  const [entryType, setEntryType] = useState<CalendarEntryType>(isAdmin ? 'school_event' : 'exam');
+  const effectiveEntryType: CalendarEntryType =
+    !isAdmin && (entryType === 'school_event' || entryType === 'holiday') ? 'exam' : entryType;
+  const [entryTitle, setEntryTitle] = useState('');
+  const [entryStart, setEntryStart] = useState('');
+  const [entryEnd, setEntryEnd] = useState('');
+  const [entryError, setEntryError] = useState<string | null>(null);
 
   const { rows, rangeStart, rangeEnd, months } = useMemo(() => {
     const termObjectives = objectives.filter((o) => o.academic_term_id === activeTerm.id);
@@ -131,7 +173,7 @@ export default function TimelinePage() {
 
       built.push({
         id: `ev-${ev.id}`,
-        kind: 'event',
+        kind: 'org_event',
         title: ev.title,
         subtitle: `${ev.location} - ${formatShortDate(evMs)}`,
         status: ev.status,
@@ -139,14 +181,71 @@ export default function TimelinePage() {
         endMs: evMs + 2 * 86400000,
         progress: ev.status === 'CONCLUDED' ? 100 : ev.status === 'SCHEDULED' ? 60 : 20,
         href: '/events',
-        barClass:
-          ev.status === 'CONCLUDED'
-            ? 'bg-emerald-600'
-            : ev.status === 'CANCELLED'
-            ? 'bg-slate-400'
-            : 'bg-amber-500',
+        barClass: ev.status === 'CANCELLED' ? 'bg-slate-400' : 'bg-blue-500',
       });
     });
+
+    const termCalendar = calendarEntries.filter((ce) => ce.academic_term_id === activeTerm.id);
+    termCalendar.forEach((ce) => {
+      const sMs = parseDate(ce.start_date) ?? nowMs;
+      const eMs = parseDate(ce.end_date) ?? sMs;
+      minMs = Math.min(minMs, sMs - 2 * 86400000);
+      maxMs = Math.max(maxMs, eMs + 2 * 86400000);
+      const owner = ce.owner_user_id ? users.find((u) => u.id === ce.owner_user_id) : null;
+      const canDelete =
+        !isReadOnly &&
+        ((ce.entry_type === 'school_event' || ce.entry_type === 'holiday')
+          ? isAdmin
+          : ce.owner_user_id === currentUser.id);
+
+      const barClass =
+        ce.entry_type === 'school_event'
+          ? 'bg-indigo-500'
+          : ce.entry_type === 'holiday'
+          ? 'bg-rose-500'
+          : ce.entry_type === 'exam'
+          ? 'bg-amber-500'
+          : 'bg-purple-500';
+
+      built.push({
+        id: `ce-${ce.id}`,
+        kind: ce.entry_type,
+        title: ce.title,
+        subtitle: `${owner ? `${owner.first_name} ${owner.last_name} - ` : ''}${formatShortDate(sMs)}${ce.end_date ? ` to ${formatShortDate(eMs)}` : ''}`,
+        status: ce.entry_type.replace('_', ' ').toUpperCase(),
+        startMs: sMs,
+        endMs: Math.max(eMs + 86400000, sMs + 86400000),
+        progress: 100,
+        barClass,
+        deleteEntryId: canDelete ? ce.id : undefined,
+      });
+    });
+
+    const startYear = new Date(parsedTermStart).getFullYear();
+    const endYear = new Date(parsedTermEnd).getFullYear();
+    const years = Array.from(new Set([startYear, endYear]));
+    userBirthdays
+      .filter((b) => !b.is_hidden || b.user_id === currentUser.id)
+      .forEach((b) => {
+        const person = users.find((u) => u.id === b.user_id);
+        if (!person) return;
+        years.forEach((yr) => {
+          const d = new Date(yr, b.birth_month - 1, b.birth_day);
+          const ms = d.getTime();
+          if (ms < parsedTermStart - 7 * 86400000 || ms > parsedTermEnd + 7 * 86400000) return;
+          built.push({
+            id: `bday-${b.user_id}-${yr}`,
+            kind: 'birthday',
+            title: `${person.first_name} ${person.last_name}'s Birthday`,
+            subtitle: `${formatShortDate(ms)}${b.is_hidden ? ' (hidden from others)' : ''}`,
+            status: 'BIRTHDAY',
+            startMs: ms,
+            endMs: ms + 86400000,
+            progress: 100,
+            barClass: 'bg-emerald-500',
+          });
+        });
+      });
 
     const span = Math.max(maxMs - minMs, 30 * 86400000);
     const padStart = minMs - span * 0.03;
@@ -173,13 +272,13 @@ export default function TimelinePage() {
       rangeEnd: padEnd,
       months: monthTicks,
     };
-  }, [activeTerm, objectives, deliverables, tasks, events, committees, nowMs]);
+  }, [activeTerm, objectives, deliverables, tasks, events, committees, calendarEntries, userBirthdays, users, currentUser.id, isAdmin, isReadOnly, nowMs]);
 
   const filtered = rows.filter((r) => {
     if (filter === 'all') return true;
     if (filter === 'objectives') return r.kind === 'objective';
     if (filter === 'deliverables') return r.kind === 'deliverable';
-    return r.kind === 'event';
+    return r.kind === filter;
   });
 
   const totalSpan = Math.max(rangeEnd - rangeStart, 1);
@@ -188,7 +287,12 @@ export default function TimelinePage() {
   const kindIcon = (kind: TimelineRow['kind']) => {
     if (kind === 'objective') return <Target className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />;
     if (kind === 'deliverable') return <Flag className="h-3.5 w-3.5 shrink-0 text-amber-600" />;
-    return <Calendar className="h-3.5 w-3.5 shrink-0 text-emerald-600" />;
+    if (kind === 'org_event') return <Calendar className="h-3.5 w-3.5 shrink-0 text-blue-500" />;
+    if (kind === 'school_event') return <Calendar className="h-3.5 w-3.5 shrink-0 text-indigo-500" />;
+    if (kind === 'holiday') return <Sun className="h-3.5 w-3.5 shrink-0 text-rose-500" />;
+    if (kind === 'exam') return <GraduationCap className="h-3.5 w-3.5 shrink-0 text-amber-500" />;
+    if (kind === 'presentation') return <Presentation className="h-3.5 w-3.5 shrink-0 text-purple-500" />;
+    return <Cake className="h-3.5 w-3.5 shrink-0 text-emerald-500" />;
   };
 
   return (
@@ -214,7 +318,12 @@ export default function TimelinePage() {
               { id: 'all', label: 'All' },
               { id: 'objectives', label: 'Objectives' },
               { id: 'deliverables', label: 'Deliverables' },
-              { id: 'events', label: 'Events' },
+              { id: 'org_event', label: 'Org Events' },
+              { id: 'school_event', label: 'School Events' },
+              { id: 'exam', label: 'Exams' },
+              { id: 'presentation', label: 'Presentations' },
+              { id: 'holiday', label: 'Holidays' },
+              { id: 'birthday', label: 'Birthdays' },
             ] as const
           ).map((tab) => {
             const active = filter === tab.id;
@@ -247,6 +356,79 @@ export default function TimelinePage() {
           })}
         </div>
       </div>
+
+      {/* Add Calendar Entry Form */}
+      {!isReadOnly && currentUser.id && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!entryTitle.trim() || !entryStart) return;
+            setEntryError(null);
+            const res = await addCalendarEntry({
+              entry_type: effectiveEntryType,
+              title: entryTitle,
+              start_date: entryStart,
+              end_date: entryEnd || null,
+            });
+            if (!res.ok) {
+              setEntryError(res.error ?? 'Could not add calendar entry.');
+            } else {
+              setEntryTitle('');
+              setEntryStart('');
+              setEntryEnd('');
+            }
+          }}
+          className="grid grid-cols-1 gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-3 sm:grid-cols-5"
+        >
+          <select
+            aria-label="Calendar entry type"
+            value={effectiveEntryType}
+            onChange={(e) => setEntryType(e.target.value as CalendarEntryType)}
+            className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs text-[var(--foreground)]"
+          >
+            {isAdmin && (
+              <>
+                <option value="school_event">School Event</option>
+                <option value="holiday">Holiday</option>
+              </>
+            )}
+            <option value="exam">My Exam</option>
+            <option value="presentation">My Presentation</option>
+          </select>
+          <input
+            type="text"
+            required
+            value={entryTitle}
+            onChange={(e) => setEntryTitle(e.target.value)}
+            placeholder="Title (e.g. Midterm Exam)"
+            className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-3 py-1.5 text-xs text-[var(--foreground)]"
+          />
+          <input
+            type="date"
+            required
+            aria-label="Start date"
+            value={entryStart}
+            onChange={(e) => setEntryStart(e.target.value)}
+            className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs text-[var(--foreground)]"
+          />
+          <input
+            type="date"
+            aria-label="End date (optional)"
+            value={entryEnd}
+            onChange={(e) => setEntryEnd(e.target.value)}
+            className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs text-[var(--foreground)]"
+          />
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-foreground)] hover:opacity-90"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Entry
+          </button>
+          {entryError && (
+            <p className="sm:col-span-5 text-xs text-red-600">{entryError}</p>
+          )}
+        </form>
+      )}
 
       {/* Gantt Chart Container */}
       <div className="overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] shadow-xs">
@@ -313,6 +495,16 @@ export default function TimelinePage() {
                             {row.subtitle}
                           </p>
                         </div>
+                        {row.deleteEntryId && (
+                          <button
+                            type="button"
+                            aria-label={`Delete ${row.title}`}
+                            onClick={() => void deleteCalendarEntry(row.deleteEntryId!)}
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                         {row.href && (
                           <Link
                             href={row.href}
@@ -375,13 +567,22 @@ export default function TimelinePage() {
           <span className="h-2.5 w-2.5 rounded-full bg-[var(--primary)]" /> Objective
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-blue-400" /> Deliverable (Active)
+          <span className="h-2.5 w-2.5 rounded-full bg-blue-500" /> Org Event
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Review / Scheduled Event
+          <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" /> School Event
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Verified / Concluded
+          <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Exam
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-purple-500" /> Presentation
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Holiday
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Birthday
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-3 w-0.5 bg-red-500" /> Today

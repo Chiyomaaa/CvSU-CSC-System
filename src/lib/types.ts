@@ -218,3 +218,26 @@ export interface AuditLogEntry {
   new_state: Record<string, unknown> | null;
   timestamp: string;
 }
+
+export type CalendarEntryType = 'school_event' | 'holiday' | 'exam' | 'presentation';
+
+export interface CalendarEntry {
+  id: string;
+  academic_term_id: string;
+  entry_type: CalendarEntryType;
+  title: string;
+  notes: string | null;
+  start_date: string;
+  end_date: string | null;
+  owner_user_id: string | null;
+  is_hidden: boolean;
+  created_at: string;
+}
+
+export interface UserBirthday {
+  user_id: string;
+  birth_month: number;
+  birth_day: number;
+  is_hidden: boolean;
+  updated_at?: string;
+}
