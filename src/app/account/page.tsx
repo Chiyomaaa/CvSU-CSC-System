@@ -5,21 +5,13 @@ import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, LogOut } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useCsc } from '@/components/csc-provider';
+import type { UserBirthday } from '@/lib/types';
 
 export default function AccountPage() {
   const router = useRouter();
   const { currentUser, currentAssignment, currentProfile, userBirthdays, saveMyBirthday, deleteMyBirthday } = useCsc();
   const existingBirthday = userBirthdays.find((b) => b.user_id === currentUser.id);
-  const [birthMonth, setBirthMonth] = useState(existingBirthday ? String(existingBirthday.birth_month) : '');
-  const [birthDay, setBirthDay] = useState(existingBirthday ? String(existingBirthday.birth_day) : '');
-  const [hideBirthday, setHideBirthday] = useState(existingBirthday?.is_hidden ?? false);
   const [bdayMsg, setBdayMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    setBirthMonth(existingBirthday ? String(existingBirthday.birth_month) : '');
-    setBirthDay(existingBirthday ? String(existingBirthday.birth_day) : '');
-    setHideBirthday(existingBirthday?.is_hidden ?? false);
-  }, [existingBirthday]);
   const [emails, setEmails] = useState<{ email: string; kind: string }[]>([]);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -165,77 +157,110 @@ export default function AccountPage() {
         </button>
       </form>
 
-      <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
-        <h2 className="font-semibold text-slate-900">Birthday (Optional, Month & Day Only)</h2>
-        <p className="text-xs text-slate-500">Shown on the Term Timeline unless hidden. No birth year is stored.</p>
-        {bdayMsg && (
-          <div className="rounded border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700">{bdayMsg}</div>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <input
-            type="number"
-            min={1}
-            max={12}
-            value={birthMonth}
-            onChange={(e) => setBirthMonth(e.target.value)}
-            placeholder="Month (1-12)"
-            className="w-32 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-black"
-          />
-          <input
-            type="number"
-            min={1}
-            max={31}
-            value={birthDay}
-            onChange={(e) => setBirthDay(e.target.value)}
-            placeholder="Day (1-31)"
-            className="w-32 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-black"
-          />
-        </div>
-        <label className="flex items-center gap-2 text-xs text-slate-700">
-          <input
-            type="checkbox"
-            checked={hideBirthday}
-            onChange={(e) => setHideBirthday(e.target.checked)}
-          />
-          Hide my birthday from other officers
-        </label>
-        <div className="flex gap-2">
+      <BirthdaySettings
+        key={`${currentUser.id}:${existingBirthday?.birth_month ?? ''}:${existingBirthday?.birth_day ?? ''}:${existingBirthday?.is_hidden ?? ''}`}
+        existingBirthday={existingBirthday}
+        saveMyBirthday={saveMyBirthday}
+        deleteMyBirthday={deleteMyBirthday}
+        bdayMsg={bdayMsg}
+        setBdayMsg={setBdayMsg}
+      />
+    </div>
+  );
+}
+
+function BirthdaySettings({
+  existingBirthday,
+  saveMyBirthday,
+  deleteMyBirthday,
+  bdayMsg,
+  setBdayMsg,
+}: {
+  existingBirthday: UserBirthday | undefined;
+  saveMyBirthday: (input: {
+    birth_month: number;
+    birth_day: number;
+    is_hidden: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  deleteMyBirthday: () => Promise<{ ok: boolean; error?: string }>;
+  bdayMsg: string | null;
+  setBdayMsg: (message: string | null) => void;
+}) {
+  const [birthMonth, setBirthMonth] = useState(existingBirthday ? String(existingBirthday.birth_month) : '');
+  const [birthDay, setBirthDay] = useState(existingBirthday ? String(existingBirthday.birth_day) : '');
+  const [hideBirthday, setHideBirthday] = useState(existingBirthday?.is_hidden ?? false);
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+      <h2 className="font-semibold text-slate-900">Birthday (Optional, Month & Day Only)</h2>
+      <p className="text-xs text-slate-500">Shown on the Term Timeline unless hidden. No birth year is stored.</p>
+      {bdayMsg && (
+        <div className="rounded border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700">{bdayMsg}</div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <input
+          type="number"
+          min={1}
+          max={12}
+          value={birthMonth}
+          onChange={(e) => setBirthMonth(e.target.value)}
+          placeholder="Month (1-12)"
+          className="w-32 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-black"
+        />
+        <input
+          type="number"
+          min={1}
+          max={31}
+          value={birthDay}
+          onChange={(e) => setBirthDay(e.target.value)}
+          placeholder="Day (1-31)"
+          className="w-32 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-black"
+        />
+      </div>
+      <label className="flex items-center gap-2 text-xs text-slate-700">
+        <input
+          type="checkbox"
+          checked={hideBirthday}
+          onChange={(e) => setHideBirthday(e.target.checked)}
+        />
+        Hide my birthday from other officers
+      </label>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={async () => {
+            const m = Number(birthMonth);
+            const d = Number(birthDay);
+            if (!m || !d || m < 1 || m > 12 || d < 1 || d > 31) {
+              setBdayMsg('Enter a valid month (1-12) and day (1-31).');
+              return;
+            }
+            const res = await saveMyBirthday({ birth_month: m, birth_day: d, is_hidden: hideBirthday });
+            setBdayMsg(res.ok ? 'Birthday saved.' : res.error ?? 'Could not save birthday.');
+          }}
+          className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+        >
+          Save Birthday
+        </button>
+        {existingBirthday && (
           <button
             type="button"
             onClick={async () => {
-              const m = Number(birthMonth);
-              const d = Number(birthDay);
-              if (!m || !d || m < 1 || m > 12 || d < 1 || d > 31) {
-                setBdayMsg('Enter a valid month (1-12) and day (1-31).');
-                return;
+              const res = await deleteMyBirthday();
+              if (res.ok) {
+                setBirthMonth('');
+                setBirthDay('');
+                setHideBirthday(false);
+                setBdayMsg('Birthday removed.');
+              } else {
+                setBdayMsg(res.error ?? 'Could not remove birthday.');
               }
-              const res = await saveMyBirthday({ birth_month: m, birth_day: d, is_hidden: hideBirthday });
-              setBdayMsg(res.ok ? 'Birthday saved.' : res.error ?? 'Could not save birthday.');
             }}
-            className="rounded-md bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            Save Birthday
+            Remove
           </button>
-          {existingBirthday && (
-            <button
-              type="button"
-              onClick={async () => {
-                const res = await deleteMyBirthday();
-                if (res.ok) {
-                  setBirthMonth('');
-                  setBirthDay('');
-                  setHideBirthday(false);
-                  setBdayMsg('Birthday removed.');
-                } else {
-                  setBdayMsg(res.error ?? 'Could not remove birthday.');
-                }
-              }}
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              Remove
-            </button>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );
