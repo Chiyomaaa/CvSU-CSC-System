@@ -5,6 +5,7 @@ import { useCsc } from '@/components/csc-provider';
 import { DataTable, type Column } from '@/components/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
+import { OfficerHoverCard } from '@/components/officer-hover-card';
 
 interface RosterRow {
   id: string;
@@ -85,7 +86,20 @@ export default function RosterPage() {
       key: 'name',
       label: 'Name',
       sortValue: (r) => r.name,
-      render: (r) => <span className="font-medium">{r.name}</span>,
+      render: (r) => (
+        <OfficerHoverCard
+          officerId={r.id}
+          name={r.name}
+          position={r.position}
+          studentNumber={r.studentNumber}
+          term={activeTerm.name}
+          committee={r.committee}
+          standing={`${r.compliance}% attendance`}
+          defaultBadges={[`${r.verified} verified`]}
+        >
+          <span className="font-medium">{r.name}</span>
+        </OfficerHoverCard>
+      ),
     },
     {
       key: 'position',
