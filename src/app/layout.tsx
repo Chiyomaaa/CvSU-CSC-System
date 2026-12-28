@@ -19,10 +19,9 @@ const geistMono = Geist_Mono({
 });
 
 const doto = Doto({
-  variable: '--font-dot',
-  subsets: ['latin']
-}
-)
+  variable: '--font-doto',
+  subsets: ['latin'],
+});
 
 export const metadata: Metadata = {
   title: 'Clique | Computer Science Clique',
@@ -43,7 +42,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable}`}
+      className={`${geistSans.variable} ${geistMono.variable} ${doto.variable}`}
     >
       <body className="font-sans antialiased">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
