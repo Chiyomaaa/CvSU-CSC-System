@@ -118,6 +118,11 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(confirmUrl);
     }
 
+    if (request.nextUrl.pathname === '/login' || request.nextUrl.pathname === '/admin/login') {
+      const dashUrl = request.nextUrl.clone();
+      dashUrl.pathname = '/dashboard';
+      return NextResponse.redirect(dashUrl);
+    }
   }
 
   return supabaseResponse;

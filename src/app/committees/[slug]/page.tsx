@@ -17,6 +17,7 @@ import { useCsc } from '@/components/csc-provider';
 import { TaskStatus } from '@/lib/types';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { CommitteeExclusiveTools } from '@/components/committee-exclusive-tools';
 
 function localDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -556,6 +557,12 @@ export default function CommitteeBoardPage() {
           )}
         </div>
       )}
+
+      <CommitteeExclusiveTools
+        committeeSlug={committee.slug}
+        committeeId={committee.id}
+        committeeName={committee.name}
+      />
 
       <Dialog
         open={cancelTask !== null}
