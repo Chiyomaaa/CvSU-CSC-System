@@ -17,7 +17,7 @@ const ADMIN_INPUT_CLASS =
   'w-full rounded-lg border border-sky-300/50 bg-sky-300/50 px-4 py-2 text-sm text-sky-950 placeholder:text-slate-700/80 focus:border-sky-200 focus:outline-none focus:ring-2 focus:ring-sky-200/70';
 
 export default function LoginClient({
-  variant = 'standard',
+  variant = 'admin',
   adminScriptFontClassName,
 }: {
   variant?: 'standard' | 'admin';

@@ -73,7 +73,7 @@ export default function AccountPage() {
   const handleLogout = async () => {
     const supabase = createClient();
     if (supabase) await supabase.auth.signOut();
-    router.push('/login');
+    router.push('/admin/login');
     router.refresh();
   };
 

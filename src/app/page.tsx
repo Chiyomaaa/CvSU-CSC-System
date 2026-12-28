@@ -9,5 +9,5 @@ export default async function HomePage({
   if (params.code) {
     redirect(`/auth/callback?code=${encodeURIComponent(params.code)}`);
   }
-  redirect('/dashboard');
+  redirect('/admin');
 }

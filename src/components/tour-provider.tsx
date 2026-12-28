@@ -17,7 +17,7 @@ const TourContext = createContext<TourContextValue | null>(null);
 
 const MOBILE_QUERY = '(max-width: 1023px)';
 const AUTH_EXEMPT_PREFIXES = [
-  '/login',
+  '/admin/login',
   '/forgot-password',
   '/reset-password',
   '/account/change-password',

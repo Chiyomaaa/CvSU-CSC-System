@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
 const BASE = `http://localhost:${process.env.PORT ?? 3001}`;
 const OUT = process.argv[2] ?? 'tests/ui/screenshots';
 const WIDTHS = [360, 390, 768, 1024, 1440];
-const ROUTES = ['/login', '/dashboard', '/events', '/roster', '/finance', '/secretariat/papers'];
+const ROUTES = ['/admin/login', '/dashboard', '/events', '/roster', '/finance', '/secretariat/papers'];
 
 fs.mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
@@ -42,7 +42,7 @@ for (const [width, scheme] of WIDTHS.flatMap((w) => SCHEMES.map((sc) => [w, sc])
     if (status >= 500) failures.push(`${route}@${width}: HTTP ${status}`);
     if (overflow > 0) failures.push(`${route}@${width}: horizontal overflow ${overflow}px`);
     if (!hasMain) failures.push(`${route}@${width}: no main content visible`);
-    if (route !== '/login' && !navVisible) failures.push(`${route}@${width}: navigation not reachable`);
+    if (route !== '/admin/login' && !navVisible) failures.push(`${route}@${width}: navigation not reachable`);
   }
   await ctx.close();
 }
