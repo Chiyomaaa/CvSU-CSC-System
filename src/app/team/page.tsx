@@ -5,6 +5,9 @@ import { motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Users } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
 import { CountUpNumber, RadialGauge } from '@/components/dashboard-motion';
+import { OfficerIdCard, type OfficerCardAccent } from '@/components/officer-id-card';
+
+const CARD_ACCENTS: OfficerCardAccent[] = ['blue', 'emerald', 'violet', 'amber', 'slate'];
 
 function localDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -378,6 +381,44 @@ export default function TeamWorkloadPage() {
             );
           })}
         </div>
+      )}
+
+      {/* Beta: Officer ID Cards */}
+      {officerRows.length > 0 && (
+        <section className="space-y-4 pt-2">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight text-[var(--foreground)]">
+                Officer ID Cards
+              </h2>
+              <p className="text-xs text-[var(--muted)]">
+                Beta preview of digital ID cards for the current roster.
+              </p>
+            </div>
+            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+              Beta
+            </span>
+          </div>
+          <div className="grid grid-cols-1 justify-items-center gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {officerRows.map((row, idx) => (
+              <OfficerIdCard
+                key={row.user.id}
+                name={`${row.user.first_name} ${row.user.last_name}`.trim()}
+                position={row.roleTitle}
+                studentNumber={row.user.student_number}
+                term={activeTerm.name}
+                committee={row.committeeName}
+                standing={row.overdue > 0 ? 'Attention' : 'Good'}
+                statusLabel="Active"
+                badges={[
+                  `${row.open} open`,
+                  ...(row.verified > 0 ? [`${row.verified} done`] : []),
+                ]}
+                accent={CARD_ACCENTS[idx % CARD_ACCENTS.length]}
+              />
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );
