@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Geist, Geist_Mono, Doto } from 'next/font/google';
 import { ThemeProvider } from 'next-themes';
 import './globals.css';
 import { CscProvider } from '@/components/csc-provider';
@@ -17,6 +17,12 @@ const geistMono = Geist_Mono({
   variable: '--font-geist-mono',
   subsets: ['latin'],
 });
+
+const doto = Doto({
+  variable: '--font-dot',
+  subsets: ['latin']
+}
+)
 
 export const metadata: Metadata = {
   title: 'Clique | Computer Science Clique',
