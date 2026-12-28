@@ -43,6 +43,8 @@ export async function proxy(request: NextRequest) {
 
   const isPublicPath =
     request.nextUrl.pathname.startsWith('/login') ||
+    request.nextUrl.pathname === '/admin' ||
+    request.nextUrl.pathname === '/admin/login' ||
     request.nextUrl.pathname.startsWith('/forgot-password') ||
     request.nextUrl.pathname.startsWith('/reset-password') ||
     request.nextUrl.pathname.startsWith('/checkin/') ||

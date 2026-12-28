@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Search, ShieldAlert } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useCsc } from '@/components/csc-provider';
+import { AccessRestricted } from '@/components/access-restricted';
 
 interface LoginFailureRow {
   id: string;
@@ -35,15 +36,7 @@ export default function LoginFailuresPage() {
   }, [canView]);
 
   if (!canView) {
-    return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-sm text-red-800 flex items-start gap-3">
-        <ShieldAlert className="h-5 w-5 shrink-0 text-red-600 mt-0.5" />
-        <div>
-          <p className="font-semibold">Access Denied</p>
-          <p className="mt-1">Only EXEC_BOARD and System Stewards can view login failure diagnostics.</p>
-        </div>
-      </div>
-    );
+    return <AccessRestricted />;
   }
 
   const filtered = refSearch.trim()

@@ -16,6 +16,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
+import { AccessRestricted } from '@/components/access-restricted';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { PermissionProfile, PositionType } from '@/lib/types';
@@ -253,15 +254,7 @@ export default function AddOfficerPage() {
   }, [firstName, lastName, users]);
 
   if (!canManage) {
-    return (
-      <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
-        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
-        <div>
-          <p className="font-semibold">Access Denied</p>
-          <p className="mt-1">Only Exec Board and System Stewards can provision new officers.</p>
-        </div>
-      </div>
-    );
+    return <AccessRestricted />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {

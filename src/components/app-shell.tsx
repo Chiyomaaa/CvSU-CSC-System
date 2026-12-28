@@ -110,7 +110,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Members must acknowledge the Data Privacy Notice before using the system (UI item 16).
   useEffect(() => {
-    const exempt = ['/privacy', '/help', '/checkin', '/account'].some((p) => pathname.startsWith(p));
+    const exempt =
+      pathname === '/admin' ||
+      ['/privacy', '/help', '/checkin', '/account'].some((p) => pathname.startsWith(p));
     if (privacyAcknowledged === false && !exempt) router.replace('/privacy');
   }, [privacyAcknowledged, pathname, router]);
 
@@ -152,7 +154,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   if (
+    pathname === '/admin' ||
     pathname.startsWith('/login') ||
+    pathname === '/admin/login' ||
     pathname.startsWith('/forgot-password') ||
     pathname.startsWith('/reset-password') ||
     pathname.startsWith('/account/change-password') ||
