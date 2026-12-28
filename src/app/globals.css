@@ -3,83 +3,82 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f6f8fa;
-  --foreground: #0d1117;
+  /* 60% neutral canvas, 30% cool-slate surfaces, 10% teal accent */
+  --background: #f4f7f9;
+  --foreground: #0f172a;
   --surface: #ffffff;
-  --surface-muted: #edf1f5;
-  --sidebar-base: #eef2f6;
-  --sidebar-glow: radial-gradient(circle at 0% 0%, rgba(43, 108, 145, 0.18), transparent 62%);
-  --border-color: #d0d7de;
-  --border-strong: #8c959f;
-  --muted: #57606a;
-  --accent: #0d1117;
-  --accent-foreground: #f6f8fa;
-  --primary: #1f6feb;
+  --surface-muted: #e9f0f4;
+  --sidebar-base: #ebf1f5;
+  --sidebar-glow: radial-gradient(circle at 0% 0%, rgba(14, 116, 144, 0.16), transparent 62%);
+  --border-color: #cbd5e1;
+  --border-strong: #94a3b8;
+  --muted: #4b5866;
+  --accent: #0f172a;
+  --accent-foreground: #f8fafc;
+  --primary: #0e7490;
   --primary-foreground: #ffffff;
-  --focus: #1f6feb;
+  --focus: #0891b2;
   --radius: 2px;
-  --glass-surface: rgba(255, 255, 255, 0.72);
-  --glass-surface-muted: rgba(237, 241, 245, 0.65);
-  --glass-border: rgba(13, 17, 23, 0.12);
+  --glass-surface: rgba(255, 255, 255, 0.78);
+  --glass-surface-muted: rgba(233, 240, 244, 0.72);
+  --glass-border: rgba(15, 23, 42, 0.1);
   color-scheme: light;
 }
 
 .dark {
-  --background: #060708;
-  --foreground: #f3f4f6;
-  --surface: #0b0d10;
-  --surface-muted: #15181c;
-  --sidebar-base: #080a0c;
+  /* Layered slate-navy dark elevation (no pure black, reduced halation) */
+  --background: #0b1016;
+  --foreground: #e6edf5;
+  --surface: #121923;
+  --surface-muted: #1a2432;
+  --sidebar-base: #0e141c;
   --sidebar-glow:
-    radial-gradient(ellipse 130% 55% at 50% 0%, rgba(28, 79, 98, 0.55) 0%, rgba(13, 31, 40, 0.25) 52%, transparent 78%);
-  --border-color: #1f242b;
-  --border-strong: #3a414b;
-  --muted: #8b94a0;
-  --accent: #f3f4f6;
-  --accent-foreground: #060708;
-  --primary: #3b82f6;
-  --primary-foreground: #ffffff;
-  --focus: #60a5fa;
+    radial-gradient(ellipse 130% 55% at 50% 0%, rgba(14, 116, 144, 0.34) 0%, rgba(15, 42, 56, 0.16) 52%, transparent 78%);
+  --border-color: #263244;
+  --border-strong: #3b4b63;
+  --muted: #9fb0c6;
+  --accent: #e6edf5;
+  --accent-foreground: #0b1016;
+  --primary: #38bdf8;
+  --primary-foreground: #0b1016;
+  --focus: #38bdf8;
   --radius: 2px;
-  --glass-surface: rgba(11, 13, 16, 0.62);
-  --glass-surface-muted: rgba(21, 24, 28, 0.58);
-  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-surface: rgba(18, 25, 35, 0.76);
+  --glass-surface-muted: rgba(26, 36, 50, 0.68);
+  --glass-border: rgba(230, 237, 245, 0.1);
   color-scheme: dark;
-  
 
-
-  /* Remap Tailwind slate/semantic palette tokens for existing pages in dark mode */
-  --color-white: #111418;
-  --color-black: #f4f5f6;
-  --color-slate-50: #0b0d0f;
-  --color-slate-100: #1b212a;
-  --color-slate-200: #232830;
-  --color-slate-300: #3a424e;
-  --color-slate-400: #6e7781;
-  --color-slate-500: #9aa4b2;
-  --color-slate-600: #c4cdd8;
-  --color-slate-700: #dce3ec;
-  --color-slate-800: #eef2f6;
-  --color-slate-900: #f4f5f6;
-  --color-amber-50: #241905;
-  --color-amber-100: #362507;
+  /* Remap Tailwind slate/semantic palette tokens to match dark elevation */
+  --color-white: #121923;
+  --color-black: #e6edf5;
+  --color-slate-50: #0e141c;
+  --color-slate-100: #1a2432;
+  --color-slate-200: #263244;
+  --color-slate-300: #3b4b63;
+  --color-slate-400: #6b7f99;
+  --color-slate-500: #9fb0c6;
+  --color-slate-600: #c5d1e0;
+  --color-slate-700: #dbe4ef;
+  --color-slate-800: #e6edf5;
+  --color-slate-900: #f1f5f9;
+  --color-amber-50: #261c0a;
+  --color-amber-100: #38280e;
   --color-amber-900: #fde68a;
   --color-amber-800: #fcd34d;
-  --color-amber-700: #fbbf24;
-  --color-emerald-50: #071d16;
-  --color-emerald-100: #0c2b21;
+  --color-amber-700: #f5b942;
+  --color-emerald-50: #0a221b;
+  --color-emerald-100: #0f3328;
   --color-emerald-900: #a7f3d0;
   --color-emerald-700: #6ee7b7;
   --color-emerald-600: #34d399;
-  --color-blue-50: #0b1b33;
-  --color-blue-100: #10274a;
-  --color-blue-900: #bfdbfe;
-  --color-blue-600: #60a5fa;
-  --color-red-50: #290d10;
-  --color-red-100: #3d1217;
+  --color-blue-50: #0c2336;
+  --color-blue-100: #11324d;
+  --color-blue-900: #bae6fd;
+  --color-blue-600: #38bdf8;
+  --color-red-50: #2a1216;
+  --color-red-100: #3d181e;
   --color-red-900: #fecaca;
   --color-red-600: #f87171;
-  color-scheme: dark;
 }
 
 .glass-panel {
@@ -186,7 +185,7 @@ body {
   box-shadow: none;
   font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   padding: 1rem 1.125rem;
-  max-width: 320px;
+  max-width: min(340px, calc(100vw - 24px));
 }
 
 .driver-popover.csc-driver-popover .driver-popover-title {
@@ -194,7 +193,7 @@ body {
   font-size: 0.9375rem;
   font-weight: 700;
   color: var(--foreground);
-  padding-right: 5rem;
+  padding-right: 6.5rem;
   line-height: 1.3;
 }
 
@@ -206,12 +205,24 @@ body {
 }
 
 .driver-popover.csc-driver-popover .driver-popover-close-btn {
-  top: 0.9rem;
+  top: 0.95rem;
   right: 1rem;
+  width: auto;
+  height: auto;
+  padding: 0.125rem 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
   color: var(--muted);
   background: transparent;
   border-radius: var(--radius);
   text-shadow: none;
+}
+
+.driver-popover.csc-driver-popover .driver-popover-close-btn:hover,
+.driver-popover.csc-driver-popover .driver-popover-close-btn:focus-visible {
+  color: var(--foreground);
 }
 
 .driver-popover.csc-driver-popover .driver-popover-footer {

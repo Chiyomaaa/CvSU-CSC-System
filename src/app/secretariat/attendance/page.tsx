@@ -41,8 +41,14 @@ export default function AttendancePage() {
     if (!supabase) return;
     setSaving(true);
     try {
+      const normalizedInput = studentNumber.trim().replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      const matchedUser = users.find(
+        (u) =>
+          (u.student_number ?? '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase() === normalizedInput
+      );
       const { error } = await supabase.from('event_attendance').insert({
         event_id: eventId,
+        user_id: matchedUser?.id ?? null,
         student_number: studentNumber.trim(),
         status,
         linked_excuse_paper_id: excusePaperId || null,
@@ -81,7 +87,15 @@ export default function AttendancePage() {
     att,
     eventTitle: events.find((e) => e.id === att.event_id)?.title ?? att.event_id,
     memberName: (() => {
-      const user = users.find((u) => u.id === att.user_id);
+      const normalizedAtt = (att.student_number ?? '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      const user =
+        users.find((u) => u.id === att.user_id) ??
+        (normalizedAtt
+          ? users.find(
+              (u) =>
+                (u.student_number ?? '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase() === normalizedAtt
+            )
+          : undefined);
       return user ? `${user.first_name} ${user.last_name}` : 'External / Guest';
     })(),
     excuseNo: runningPapers.find((p) => p.id === att.linked_excuse_paper_id)?.control_number ?? '—',

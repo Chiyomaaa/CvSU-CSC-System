@@ -44,20 +44,46 @@ export async function POST(
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
+  const normalizedSn = sn.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+
+  let matchedStudentNumber: string | null = null;
+  let matchedUserId: string | null = null;
+
   const { data: member } = await admin
     .from('members')
     .select('student_number, is_active')
-    .eq('student_number', sn)
+    .or(`student_number.eq.${sn},student_number.eq.${normalizedSn}`)
     .maybeSingle();
 
-  if (!member || !member.is_active) {
+  if (member && member.is_active) {
+    matchedStudentNumber = member.student_number;
+  }
+
+  if (!matchedStudentNumber) {
+    const { data: userRows } = await admin
+      .from('users')
+      .select('id, student_number')
+      .not('student_number', 'is', null);
+
+    const matchedUser = (userRows ?? []).find(
+      (u) => (u.student_number ?? '').replace(/[^A-Za-z0-9]/g, '').toLowerCase() === normalizedSn
+    );
+
+    if (matchedUser?.student_number) {
+      matchedStudentNumber = matchedUser.student_number;
+      matchedUserId = matchedUser.id;
+    }
+  }
+
+  if (!matchedStudentNumber) {
     await recordFailedAttempt(rateKey);
     return NextResponse.json({ error: 'Student number not found in active member roster.' }, { status: 404 });
   }
 
   const { error } = await admin.from('event_attendance').insert({
     event_id: eventId,
-    student_number: sn,
+    user_id: matchedUserId,
+    student_number: matchedStudentNumber,
     status: 'PRESENT',
     check_in_time: new Date().toISOString(),
   });

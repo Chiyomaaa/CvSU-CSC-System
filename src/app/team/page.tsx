@@ -138,10 +138,10 @@ export default function TeamWorkloadPage() {
       </div>
 
       {/* KPI Summary Strip */}
-      <div data-tour="team-summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div data-tour="team-summary" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <motion.div
           {...fadeUp(0)}
-          className="flex items-center justify-between gap-4 rounded-2xl border border-neutral-800 bg-neutral-950 p-5 text-white shadow-sm sm:col-span-2 lg:col-span-1"
+          className="col-span-2 flex items-center justify-between gap-4 rounded-2xl border border-neutral-800 bg-neutral-950 p-4 text-white shadow-sm sm:p-5 lg:col-span-1"
         >
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
@@ -160,7 +160,7 @@ export default function TeamWorkloadPage() {
 
         <motion.div
           {...fadeUp(0.05)}
-          className="flex flex-col justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-5 shadow-xs"
+          className="flex flex-col justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-4 shadow-xs sm:p-5"
         >
           <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             <Users className="h-3.5 w-3.5" /> Officers
@@ -173,7 +173,7 @@ export default function TeamWorkloadPage() {
 
         <motion.div
           {...fadeUp(0.1)}
-          className="flex flex-col justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-5 shadow-xs"
+          className="flex flex-col justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-4 shadow-xs sm:p-5"
         >
           <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             <AlertTriangle className="h-3.5 w-3.5 text-red-500" /> Overdue Tasks
@@ -186,7 +186,7 @@ export default function TeamWorkloadPage() {
 
         <motion.div
           {...fadeUp(0.15)}
-          className="flex flex-col justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-5 shadow-xs"
+          className="flex flex-col justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-4 shadow-xs sm:p-5"
         >
           <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" /> Verified Tasks
@@ -199,11 +199,14 @@ export default function TeamWorkloadPage() {
       </div>
 
       {/* Committee Filter Pills */}
-      <div data-tour="team-filters" className="flex flex-wrap items-center gap-2">
+      <div
+        data-tour="team-filters"
+        className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+      >
         <button
           type="button"
           onClick={() => setCommitteeFilter('all')}
-          className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+          className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
             committeeFilter === 'all'
               ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
               : 'border border-[var(--border-color)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--foreground)]'
@@ -216,7 +219,7 @@ export default function TeamWorkloadPage() {
             key={c.id}
             type="button"
             onClick={() => setCommitteeFilter(c.id)}
-            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
               committeeFilter === c.id
                 ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
                 : 'border border-[var(--border-color)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--foreground)]'
@@ -250,19 +253,19 @@ export default function TeamWorkloadPage() {
                       [group.key]: !open,
                     }))
                   }
-                  className="flex w-full items-center justify-between gap-3 bg-[var(--surface-muted)]/60 px-4 py-3 text-left transition-colors hover:bg-[var(--surface-muted)]"
+                  className="flex w-full flex-wrap items-center justify-between gap-2 bg-[var(--surface-muted)]/60 px-3 py-3 text-left transition-colors hover:bg-[var(--surface-muted)] sm:gap-3 sm:px-4"
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     {open ? (
-                      <ChevronDown className="h-4 w-4 text-[var(--muted)]" aria-hidden="true" />
+                      <ChevronDown className="h-4 w-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
                     ) : (
-                      <ChevronRight className="h-4 w-4 text-[var(--muted)]" aria-hidden="true" />
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
                     )}
-                    <span className="text-sm font-semibold text-[var(--foreground)]">
+                    <span className="truncate text-sm font-semibold text-[var(--foreground)]">
                       {group.name}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-[var(--muted)]">
+                  <div className="flex shrink-0 items-center gap-2 text-xs text-[var(--muted)] sm:gap-3">
                     <span>
                       {group.rows.length} {group.rows.length === 1 ? 'member' : 'members'}
                     </span>
@@ -278,7 +281,7 @@ export default function TeamWorkloadPage() {
                 </button>
 
                 {open && (
-                  <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-color)] p-4 lg:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-color)] p-3 sm:p-4 lg:grid-cols-2">
                     {group.rows.map((row, idx) => {
                       const initials = `${row.user.first_name[0] ?? ''}${row.user.last_name[0] ?? ''}`.toUpperCase();
                       const badgeLabel =
@@ -312,7 +315,7 @@ export default function TeamWorkloadPage() {
                           }
                           className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--surface)] p-4"
                         >
-                          <div className="flex items-start justify-between gap-3">
+                          <div className="flex flex-wrap items-start justify-between gap-2 sm:flex-nowrap sm:gap-3">
                             <div className="flex min-w-0 items-center gap-3">
                               <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-muted)] font-mono text-xs font-bold text-[var(--foreground)]">
                                 {initials}

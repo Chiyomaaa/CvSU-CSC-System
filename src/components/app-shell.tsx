@@ -177,20 +177,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     currentProfile === 'FINANCE_STAFF' ||
     currentProfile === 'STEWARD';
   const canViewAudit = currentProfile === 'EXEC_BOARD' || currentProfile === 'STEWARD';
-  const canViewSecretariat =
-    currentProfile === 'EXEC_BOARD' ||
-    currentProfile === 'SECRETARIAT' ||
-    currentProfile === 'STEWARD';
-  const canViewGrievances =
-    currentProfile === 'EXEC_BOARD' ||
-    currentProfile === 'AFFAIRS_STAFF' ||
-    currentProfile === 'STEWARD';
-  const visibleCommittees =
-    canViewAudit
-      ? committees
-      : currentAssignment?.committee_id
-        ? committees.filter((c) => c.id === currentAssignment.committee_id)
-        : [];
 
 const navLinkClass = (href: string) => {
     const active = pathname === href || pathname.startsWith(href + '/');
@@ -453,7 +439,7 @@ const navLinkClass = (href: string) => {
               onClick={() => setCommandOpen(true)}
               aria-label="Open global search"
               data-tour="search"
-              className="inline-flex h-8 items-center gap-2 rounded-[2px] border border-[var(--border-color)] bg-[var(--surface-muted)]/60 px-2.5 font-mono text-xs text-[var(--muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--foreground)] sm:w-48"
+              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-[2px] border border-[var(--border-color)] bg-[var(--surface-muted)]/60 px-2.5 font-mono text-xs text-[var(--muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--foreground)] sm:h-8 sm:w-48 sm:justify-start"
             >
               <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden truncate sm:inline">Search...</span>
@@ -691,7 +677,7 @@ const navLinkClass = (href: string) => {
                     <Link
                       href="/account"
                       onClick={() => setAccountOpen(false)}
-                      className="flex items-center gap-2 rounded-[2px] px-3 py-2 font-mono text-xs text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)]"
+                      className="flex min-h-[44px] items-center gap-2 rounded-[2px] px-3 py-2 font-mono text-xs text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)] sm:min-h-0"
                     >
                       <User className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
                       My Account
@@ -699,7 +685,7 @@ const navLinkClass = (href: string) => {
                     <Link
                       href="/help"
                       onClick={() => setAccountOpen(false)}
-                      className="flex items-center gap-2 rounded-[2px] px-3 py-2 font-mono text-xs text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)]"
+                      className="flex min-h-[44px] items-center gap-2 rounded-[2px] px-3 py-2 font-mono text-xs text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)] sm:min-h-0"
                     >
                       <HelpCircle className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
                       Help &amp; Workflows
@@ -710,7 +696,7 @@ const navLinkClass = (href: string) => {
                         setAccountOpen(false);
                         replayCurrentTour();
                       }}
-                      className="flex w-full items-center gap-2 rounded-[2px] px-3 py-2 font-mono text-xs text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)]"
+                      className="flex min-h-[44px] w-full items-center gap-2 rounded-[2px] px-3 py-2 font-mono text-xs text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)] sm:min-h-0"
                     >
                       <PlayCircle
                         className="h-3.5 w-3.5 text-[var(--muted)]"
@@ -721,7 +707,7 @@ const navLinkClass = (href: string) => {
                     <Link
                       href="/privacy"
                       onClick={() => setAccountOpen(false)}
-                      className="flex items-center gap-2 rounded-[2px] px-3 py-2 font-mono text-xs text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)]"
+                      className="flex min-h-[44px] items-center gap-2 rounded-[2px] px-3 py-2 font-mono text-xs text-[var(--foreground)] transition-colors hover:bg-[var(--surface-muted)] sm:min-h-0"
                     >
                       <ShieldCheck
                         className="h-3.5 w-3.5 text-[var(--muted)]"
@@ -732,7 +718,7 @@ const navLinkClass = (href: string) => {
                     <button
                       type="button"
                       onClick={handleSignOut}
-                      className="flex w-full items-center gap-2 rounded-[2px] px-3 py-2 font-mono text-xs text-red-600 transition-colors hover:bg-red-50 dark:hover:bg-red-950/40"
+                      className="flex min-h-[44px] w-full items-center gap-2 rounded-[2px] px-3 py-2 font-mono text-xs text-red-600 transition-colors hover:bg-red-50 dark:hover:bg-red-950/40 sm:min-h-0"
                     >
                       <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                       Sign out
@@ -764,7 +750,7 @@ const navLinkClass = (href: string) => {
             {workspaceErrors.join(' • ')}
           </div>
         )}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-6 sm:py-6">
           {children}
         </main>
       </div>

@@ -11,17 +11,14 @@ export default function EventCheckinPage() {
   const searchParams = useSearchParams();
   const shouldReduceMotion = useReducedMotion();
   const urlToken = searchParams.get('token') ?? '';
-  const [token, setToken] = useState(urlToken);
+  const [fetchedToken, setFetchedToken] = useState('');
+  const token = urlToken || fetchedToken;
 
   const [studentNumber, setStudentNumber] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
   const [loading, setLoading] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(TOKEN_WINDOW_SECONDS);
-
-  useEffect(() => {
-    setToken(urlToken);
-  }, [urlToken]);
 
   useEffect(() => {
     if (ok || urlToken) return;
@@ -33,7 +30,7 @@ export default function EventCheckinPage() {
         if (!res.ok) return;
         const data = (await res.json()) as { token?: string; expiresInSeconds?: number };
         if (active && data.token) {
-          setToken(data.token);
+          setFetchedToken(data.token);
           if (typeof data.expiresInSeconds === 'number') {
             setSecondsLeft(data.expiresInSeconds);
           }
@@ -68,7 +65,7 @@ export default function EventCheckinPage() {
         void fetch(`/api/events/${params.id}/qr-token`)
           .then((res) => (res.ok ? res.json() : null))
           .then((data: { token?: string } | null) => {
-            if (data?.token) setToken(data.token);
+            if (data?.token) setFetchedToken(data.token);
           })
           .catch(() => {});
       }

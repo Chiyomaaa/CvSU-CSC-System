@@ -140,9 +140,11 @@ export default function MinutesPage() {
   }, []);
 
   useEffect(() => {
-    if (expandedId) {
+    if (!expandedId) return;
+    const timer = window.setTimeout(() => {
       void loadMinuteDetails(expandedId);
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [expandedId, loadMinuteDetails]);
 
   const handleCreateMinute = async (e: React.FormEvent) => {

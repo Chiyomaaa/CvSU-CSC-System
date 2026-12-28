@@ -433,9 +433,9 @@ export default function TimelinePage() {
       {/* Gantt Chart Container */}
       <div className="overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] shadow-xs">
         <div className="overflow-x-auto">
-          <div className="min-w-[780px]">
+          <div className="min-w-[640px] sm:min-w-[780px]">
             {/* Month Scale Header */}
-            <div className="grid grid-cols-[260px_1fr] border-b border-[var(--border-color)] bg-[var(--surface-muted)]/60">
+            <div className="grid grid-cols-[150px_1fr] border-b border-[var(--border-color)] bg-[var(--surface-muted)]/60 sm:grid-cols-[260px_1fr]">
               <div className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
                 Item ({filtered.length})
               </div>
@@ -444,7 +444,7 @@ export default function TimelinePage() {
                   <div
                     key={`${m.label}-${idx}`}
                     style={{ left: `${m.pct}%` }}
-                    className="absolute inset-y-0 flex items-center border-l border-[var(--border-color)] pl-1.5 font-mono text-[10px] font-semibold text-[var(--muted)]"
+                    className="absolute inset-y-0 flex items-center whitespace-nowrap border-l border-[var(--border-color)] pl-1.5 font-mono text-[10px] font-semibold text-[var(--muted)]"
                   >
                     {m.label}
                   </div>
@@ -481,7 +481,7 @@ export default function TimelinePage() {
                           ? { duration: 0 }
                           : { duration: 0.2, delay: Math.min(idx * 0.025, 0.25) }
                       }
-                      className="grid grid-cols-[260px_1fr] items-center hover:bg-[var(--surface-muted)]/40"
+                      className="grid grid-cols-[150px_1fr] items-center hover:bg-[var(--surface-muted)]/40 sm:grid-cols-[260px_1fr]"
                     >
                       <div className="flex min-w-0 items-center justify-between gap-2 px-4 py-3">
                         <div className="min-w-0">
@@ -549,7 +549,11 @@ export default function TimelinePage() {
                           }}
                           className={`absolute top-1/2 flex h-6 -translate-y-1/2 items-center overflow-hidden rounded-full px-2 text-[10px] font-semibold text-white shadow-xs ${row.barClass}`}
                         >
-                          <span className="truncate">{row.status}</span>
+                          {widthPct >= 7 ? (
+                            <span className="truncate">{row.status}</span>
+                          ) : (
+                            <span className="sr-only">{row.status}</span>
+                          )}
                         </motion.div>
                       </div>
                     </motion.div>
