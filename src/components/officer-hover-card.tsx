@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { OfficerIdCard, type OfficerCardAccent } from '@/components/officer-id-card';
 
 export interface OfficerCustomization {
@@ -61,15 +61,15 @@ export function OfficerHoverCard({
   const [open, setOpen] = useState(false);
   const [customizing, setCustomizing] = useState(false);
   const [custom, setCustom] = useState<OfficerCustomization>({ accent: 'blue' });
+  const loadedOfficerId = useRef<string | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    const saved = loadCustom(officerId);
-    if (saved) setCustom(saved);
-  }, [officerId]);
 
   const show = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
+    if (loadedOfficerId.current !== officerId) {
+      loadedOfficerId.current = officerId;
+      setCustom(loadCustom(officerId) ?? { accent: 'blue' });
+    }
     setOpen(true);
   };
 
