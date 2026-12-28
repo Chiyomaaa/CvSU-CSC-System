@@ -19,7 +19,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'CSC Organization System | Computer Science Clique',
+  title: 'Clique | Computer Science Clique',
   description:
     'Internal operations engine for execution tracking, governance logbooks, asset custody, and financial auditing.',
   robots: {
