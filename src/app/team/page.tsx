@@ -10,6 +10,14 @@ function localDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function formatEyebrowDate(d: Date): string {
+  const weekday = d.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase();
+  const rest = d
+    .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+    .toUpperCase();
+  return `${weekday} • ${rest}`;
+}
+
 const TARGET_CAPACITY_PER_OFFICER = 5;
 
 export default function TeamWorkloadPage() {
@@ -17,6 +25,7 @@ export default function TeamWorkloadPage() {
   const { users, tasks, committees, roleAssignments, activeTerm } = useCsc();
   const [committeeFilter, setCommitteeFilter] = useState<string>('all');
   const [todayStr] = useState(() => localDateStr(new Date()));
+  const [eyebrowDate] = useState(() => formatEyebrowDate(new Date()));
   const [toggledGroups, setToggledGroups] = useState<Record<string, boolean>>({});
 
   const { officerRows, committeeGroups, totalOpen, totalOverdue, capacityPct } = useMemo(() => {
@@ -93,7 +102,8 @@ export default function TeamWorkloadPage() {
     }
 
     const groups = Array.from(groupMap.values()).sort(
-      (a, b) => b.overdueCount - a.overdueCount || b.openCount - a.openCount || a.name.localeCompare(b.name)
+      (a, b) =>
+        b.overdueCount - a.overdueCount || b.openCount - a.openCount || a.name.localeCompare(b.name)
     );
 
     const openSum = rows.reduce((sum, r) => sum + r.open, 0);
@@ -121,36 +131,54 @@ export default function TeamWorkloadPage() {
     shouldReduceMotion
       ? {}
       : {
-          initial: { opacity: 0, y: 10 },
+          initial: { opacity: 0, y: 8 },
           animate: { opacity: 1, y: 0 },
-          transition: { duration: 0.24, delay, ease: 'easeOut' as const },
+          transition: { duration: 0.2, delay, ease: 'easeOut' as const },
         };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)]">
-          Team Workload & Capacity
-        </h1>
-        <p className="mt-0.5 text-sm text-[var(--muted)]">
-          Per-officer task load for {activeTerm.name} (target capacity: {TARGET_CAPACITY_PER_OFFICER} open tasks per officer)
-        </p>
-      </div>
+    <div className="space-y-8">
+      {/* Page Header — matches Dashboard */}
+      <motion.div
+        {...fadeUp(0)}
+        className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-color)] pb-5"
+      >
+        <div className="space-y-1.5">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-widest text-[var(--muted)]">
+            {eyebrowDate}
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-dot font-bold tracking-tight text-[var(--foreground)] sm:text-3xl">
+              Team Workload
+            </h1>
+            <span className="rounded-[2px] border border-[var(--border-color)] bg-[var(--surface-muted)]/70 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+              CAPACITY
+            </span>
+          </div>
+          <p className="font-mono text-xs text-[var(--muted)]">
+            Per-officer task load for {activeTerm.name} (target: {TARGET_CAPACITY_PER_OFFICER}{' '}
+            open tasks per officer).
+          </p>
+        </div>
+      </motion.div>
 
-      {/* KPI Summary Strip */}
-      <div data-tour="team-summary" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      {/* KPI Summary Strip: seamless hairline grid */}
+      <div
+        data-tour="team-summary"
+        className="grid grid-cols-1 gap-px overflow-hidden rounded-[2px] border border-[var(--border-color)] bg-[var(--border-color)] sm:grid-cols-2 lg:grid-cols-4"
+      >
         <motion.div
-          {...fadeUp(0)}
-          className="col-span-2 flex items-center justify-between gap-4 rounded-2xl border border-neutral-800 bg-neutral-950 p-4 text-white shadow-sm sm:p-5 lg:col-span-1"
+          {...fadeUp(0.04)}
+          className="glass-panel flex items-center justify-between gap-4 p-5 sm:col-span-2 lg:col-span-1"
         >
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
               Team Capacity
             </p>
-            <p className="mt-2 text-3xl font-bold tracking-tight">
+            <p className="mt-2 font-mono text-3xl font-bold tracking-tight tabular-nums text-[var(--foreground)]">
               <CountUpNumber value={totalOpen} />
             </p>
-            <p className="mt-1 text-xs text-neutral-400">Open assigned tasks</p>
+            <p className="mt-1 font-mono text-[11px] text-[var(--muted)]">Open assigned tasks</p>
           </div>
           <RadialGauge
             percent={capacityPct}
@@ -158,81 +186,82 @@ export default function TeamWorkloadPage() {
           />
         </motion.div>
 
-        <motion.div
-          {...fadeUp(0.05)}
-          className="flex flex-col justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-4 shadow-xs sm:p-5"
-        >
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <motion.div {...fadeUp(0.08)} className="glass-panel flex flex-col justify-between p-5">
+          <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             <Users className="h-3.5 w-3.5" /> Officers
           </p>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-[var(--foreground)]">
+          <p className="mt-2 font-mono text-3xl font-bold tracking-tight tabular-nums text-[var(--foreground)]">
             <CountUpNumber value={officerRows.length} />
           </p>
-          <p className="mt-1 text-xs text-[var(--muted)]">In selected view</p>
+          <p className="mt-1 font-mono text-[11px] text-[var(--muted)]">In selected view</p>
         </motion.div>
 
-        <motion.div
-          {...fadeUp(0.1)}
-          className="flex flex-col justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-4 shadow-xs sm:p-5"
-        >
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <motion.div {...fadeUp(0.12)} className="glass-panel flex flex-col justify-between p-5">
+          <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             <AlertTriangle className="h-3.5 w-3.5 text-red-500" /> Overdue Tasks
           </p>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-red-600">
+          <p className="mt-2 font-mono text-3xl font-bold tracking-tight tabular-nums text-red-600">
             <CountUpNumber value={totalOverdue} />
           </p>
-          <p className="mt-1 text-xs text-[var(--muted)]">Past due date</p>
+          <p className="mt-1 font-mono text-[11px] text-[var(--muted)]">Past due date</p>
         </motion.div>
 
-        <motion.div
-          {...fadeUp(0.15)}
-          className="flex flex-col justify-between rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-4 shadow-xs sm:p-5"
-        >
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <motion.div {...fadeUp(0.16)} className="glass-panel flex flex-col justify-between p-5">
+          <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" /> Verified Tasks
           </p>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-emerald-600">
+          <p className="mt-2 font-mono text-3xl font-bold tracking-tight tabular-nums text-emerald-600">
             <CountUpNumber value={officerRows.reduce((sum, r) => sum + r.verified, 0)} />
           </p>
-          <p className="mt-1 text-xs text-[var(--muted)]">Completed and signed off</p>
+          <p className="mt-1 font-mono text-[11px] text-[var(--muted)]">Completed and signed off</p>
         </motion.div>
       </div>
 
-      {/* Committee Filter Pills */}
-      <div
-        data-tour="team-filters"
-        className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
-      >
-        <button
-          type="button"
-          onClick={() => setCommitteeFilter('all')}
-          className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-            committeeFilter === 'all'
-              ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
-              : 'border border-[var(--border-color)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--foreground)]'
-          }`}
+      {/* Committee Filter Bar */}
+      <motion.section {...fadeUp(0.2)} className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Committee Filter
+          </h2>
+          <span className="font-mono text-[11px] text-[var(--muted)]">
+            {committeeGroups.length} {committeeGroups.length === 1 ? 'group' : 'groups'}
+          </span>
+        </div>
+        <div
+          data-tour="team-filters"
+          className="glass-panel flex flex-wrap items-center gap-1 rounded-[2px] border border-[var(--border-color)] p-1.5"
         >
-          All Committees
-        </button>
-        {committees.map((c) => (
           <button
-            key={c.id}
             type="button"
-            onClick={() => setCommitteeFilter(c.id)}
-            className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-              committeeFilter === c.id
-                ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
-                : 'border border-[var(--border-color)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--foreground)]'
+            onClick={() => setCommitteeFilter('all')}
+            className={`rounded-[2px] border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+              committeeFilter === 'all'
+                ? 'border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--foreground)]'
+                : 'border-transparent text-[var(--muted)] hover:border-[var(--border-color)] hover:bg-[var(--surface-muted)]/40 hover:text-[var(--foreground)]'
             }`}
           >
-            {c.name}
+            All Committees
           </button>
-        ))}
-      </div>
+          {committees.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setCommitteeFilter(c.id)}
+              className={`rounded-[2px] border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
+                committeeFilter === c.id
+                  ? 'border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--foreground)]'
+                  : 'border-transparent text-[var(--muted)] hover:border-[var(--border-color)] hover:bg-[var(--surface-muted)]/40 hover:text-[var(--foreground)]'
+              }`}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+      </motion.section>
 
       {/* Committee-Grouped Collapsible Officer Workload */}
       {committeeGroups.length === 0 ? (
-        <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--muted)] shadow-xs">
+        <div className="glass-panel rounded-[2px] border border-dashed border-[var(--border-color)] p-8 text-center font-mono text-xs text-[var(--muted)]">
           No officers match this filter.
         </div>
       ) : (
@@ -242,7 +271,7 @@ export default function TeamWorkloadPage() {
             return (
               <section
                 key={group.key}
-                className="overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] shadow-xs"
+                className="glass-panel overflow-hidden rounded-[2px] border border-[var(--border-color)]"
               >
                 <button
                   type="button"
@@ -253,27 +282,27 @@ export default function TeamWorkloadPage() {
                       [group.key]: !open,
                     }))
                   }
-                  className="flex w-full flex-wrap items-center justify-between gap-2 bg-[var(--surface-muted)]/60 px-3 py-3 text-left transition-colors hover:bg-[var(--surface-muted)] sm:gap-3 sm:px-4"
+                  className="flex w-full items-center justify-between gap-3 bg-[var(--surface-muted)]/50 px-4 py-3 text-left transition-colors hover:bg-[var(--surface-muted)]/80"
                 >
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex items-center gap-2.5">
                     {open ? (
-                      <ChevronDown className="h-4 w-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+                      <ChevronDown className="h-4 w-4 text-[var(--muted)]" aria-hidden="true" />
                     ) : (
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+                      <ChevronRight className="h-4 w-4 text-[var(--muted)]" aria-hidden="true" />
                     )}
-                    <span className="truncate text-sm font-semibold text-[var(--foreground)]">
+                    <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[var(--foreground)]">
                       {group.name}
                     </span>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2 text-xs text-[var(--muted)] sm:gap-3">
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[var(--muted)]">
                     <span>
                       {group.rows.length} {group.rows.length === 1 ? 'member' : 'members'}
                     </span>
-                    <span className="rounded-full bg-[var(--surface)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--foreground)] border border-[var(--border-color)]">
+                    <span className="rounded-[2px] border border-[var(--border-color)] bg-[var(--surface)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--foreground)]">
                       {group.openCount} open
                     </span>
                     {group.overdueCount > 0 && (
-                      <span className="rounded-full bg-red-100 px-2.5 py-0.5 font-mono text-[11px] font-bold text-red-700">
+                      <span className="rounded-[2px] border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-bold uppercase text-red-700">
                         {group.overdueCount} overdue
                       </span>
                     )}
@@ -281,9 +310,10 @@ export default function TeamWorkloadPage() {
                 </button>
 
                 {open && (
-                  <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-color)] p-3 sm:p-4 lg:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-color)] p-4 lg:grid-cols-2">
                     {group.rows.map((row, idx) => {
-                      const initials = `${row.user.first_name[0] ?? ''}${row.user.last_name[0] ?? ''}`.toUpperCase();
+                      const initials =
+                        `${row.user.first_name[0] ?? ''}${row.user.last_name[0] ?? ''}`.toUpperCase();
                       const badgeLabel =
                         row.open >= TARGET_CAPACITY_PER_OFFICER
                           ? 'At Capacity'
@@ -292,10 +322,10 @@ export default function TeamWorkloadPage() {
                           : 'Available';
                       const badgeClass =
                         row.open >= TARGET_CAPACITY_PER_OFFICER
-                          ? 'bg-red-100 text-red-700'
+                          ? 'border-red-200 bg-red-50 text-red-700'
                           : row.open >= 3
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-emerald-100 text-emerald-800';
+                          ? 'border-amber-200 bg-amber-50 text-amber-800'
+                          : 'border-emerald-200 bg-emerald-50 text-emerald-800';
 
                       const denom = Math.max(row.total, TARGET_CAPACITY_PER_OFFICER);
                       const todoPct = (row.todo / denom) * 100;
@@ -311,51 +341,71 @@ export default function TeamWorkloadPage() {
                           transition={
                             shouldReduceMotion
                               ? { duration: 0 }
-                              : { duration: 0.2, delay: Math.min(idx * 0.02, 0.2) }
+                              : { duration: 0.18, delay: Math.min(idx * 0.02, 0.2) }
                           }
-                          className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--surface)] p-4"
+                          className="glass-panel-muted flex flex-col justify-between gap-3 rounded-[2px] border border-[var(--border-color)] p-4"
                         >
-                          <div className="flex flex-wrap items-start justify-between gap-2 sm:flex-nowrap sm:gap-3">
+                          <div className="flex items-start justify-between gap-3">
                             <div className="flex min-w-0 items-center gap-3">
-                              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--surface-muted)] font-mono text-xs font-bold text-[var(--foreground)]">
+                              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[var(--border-strong)] bg-[var(--surface)] font-mono text-xs font-bold text-[var(--foreground)]">
                                 {initials}
                               </span>
                               <div className="min-w-0">
                                 <p className="truncate text-sm font-semibold text-[var(--foreground)]">
                                   {row.user.first_name} {row.user.last_name}
                                 </p>
-                                <p className="truncate text-xs text-[var(--muted)]">
+                                <p className="truncate font-mono text-[11px] text-[var(--muted)]">
                                   {row.roleTitle}
                                 </p>
                               </div>
                             </div>
 
                             <div className="flex shrink-0 items-center gap-2">
-                              <span className="font-mono text-xs font-bold text-[var(--foreground)]">
+                              <span className="font-mono text-xs font-bold tabular-nums text-[var(--foreground)]">
                                 {row.utilPct}%
                               </span>
-                              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${badgeClass}`}>
+                              <span
+                                className={`rounded-[2px] border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${badgeClass}`}
+                              >
                                 {badgeLabel}
                               </span>
                             </div>
                           </div>
 
                           {row.total === 0 ? (
-                            <p className="text-xs text-[var(--muted)]">No tasks yet</p>
+                            <p className="font-mono text-[11px] text-[var(--muted)]">
+                              No tasks yet
+                            </p>
                           ) : (
                             <div className="space-y-1.5">
-                              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+                              <div className="flex h-2 w-full overflow-hidden rounded-[1px] bg-[var(--surface-muted)]">
                                 {todoPct > 0 && (
-                                  <div style={{ width: `${todoPct}%` }} className="bg-slate-400" title={`Backlog: ${row.todo}`} />
+                                  <div
+                                    style={{ width: `${todoPct}%` }}
+                                    className="bg-slate-400"
+                                    title={`Backlog: ${row.todo}`}
+                                  />
                                 )}
                                 {ipPct > 0 && (
-                                  <div style={{ width: `${ipPct}%` }} className="bg-blue-500" title={`In Progress: ${row.inProgress}`} />
+                                  <div
+                                    style={{ width: `${ipPct}%` }}
+                                    className="bg-blue-500"
+                                    title={`In Progress: ${row.inProgress}`}
+                                  />
                                 )}
                                 {revPct > 0 && (
-                                  <div style={{ width: `${revPct}%` }} className="bg-amber-500" title={`Review: ${row.review}`} />
+                                  <div
+                                    style={{ width: `${revPct}%` }}
+                                    className="bg-amber-500"
+                                    title={`Review: ${row.review}`}
+                                  />
                                 )}
                                 {verPct > 0 && (
-                                  <div style={{ width: `${verPct}%` }} className="bg-emerald-500" title={`Verified: ${row.verified}`} />
+                                  <div
+                                    style={{ width: `${verPct}%` }}
+                                    className="bg-emerald-500"
+                                    title={`Verified: ${row.verified}`}
+                                  />
                                 )}
                               </div>
                               <div className="flex flex-wrap gap-3 font-mono text-[10px] text-[var(--muted)]">
@@ -364,7 +414,9 @@ export default function TeamWorkloadPage() {
                                 <span>Review {row.review}</span>
                                 <span>Done {row.verified}</span>
                                 {row.overdue > 0 && (
-                                  <span className="font-bold text-red-600">{row.overdue} OVERDUE</span>
+                                  <span className="font-bold text-red-600">
+                                    {row.overdue} OVERDUE
+                                  </span>
                                 )}
                               </div>
                             </div>

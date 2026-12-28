@@ -3,7 +3,18 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { motion, useReducedMotion } from 'motion/react';
-import { ArrowRight, Cake, Calendar, Flag, GraduationCap, Plus, Presentation, Sun, Target, Trash2 } from 'lucide-react';
+import {
+  ArrowRight,
+  Cake,
+  Calendar,
+  Flag,
+  GraduationCap,
+  Plus,
+  Presentation,
+  Sun,
+  Target,
+  Trash2,
+} from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
 import { computeDeliverableReadiness, computeObjectiveProgress } from '@/lib/progress';
 import type { CalendarEntryType } from '@/lib/types';
@@ -53,6 +64,14 @@ function formatMonth(ms: number): string {
 
 function formatShortDate(ms: number): string {
   return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function formatEyebrowDate(d: Date): string {
+  const weekday = d.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase();
+  const rest = d
+    .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+    .toUpperCase();
+  return `${weekday} • ${rest}`;
 }
 
 export default function TimelinePage() {
@@ -109,8 +128,7 @@ export default function TimelinePage() {
         .filter((v): v is number => v !== null);
 
       const startMs = parsedTermStart;
-      const endMs =
-        delTaskDates.length > 0 ? Math.max(...delTaskDates) : parsedTermEnd;
+      const endMs = delTaskDates.length > 0 ? Math.max(...delTaskDates) : parsedTermEnd;
       minMs = Math.min(minMs, startMs);
       maxMs = Math.max(maxMs, endMs);
 
@@ -151,7 +169,7 @@ export default function TimelinePage() {
         id: `del-${del.id}`,
         kind: 'deliverable',
         title: del.title,
-        subtitle: `${com?.name ?? 'Committee'} - ${readiness.verifiedCount}/${readiness.activeCount} tasks`,
+        subtitle: `${com?.name ?? 'Committee'} • ${readiness.verifiedCount}/${readiness.activeCount} tasks`,
         status: del.status,
         startMs,
         endMs: Math.max(endMs, startMs + 7 * 86400000),
@@ -175,7 +193,7 @@ export default function TimelinePage() {
         id: `ev-${ev.id}`,
         kind: 'org_event',
         title: ev.title,
-        subtitle: `${ev.location} - ${formatShortDate(evMs)}`,
+        subtitle: `${ev.location} • ${formatShortDate(evMs)}`,
         status: ev.status,
         startMs: evMs,
         endMs: evMs + 2 * 86400000,
@@ -194,7 +212,7 @@ export default function TimelinePage() {
       const owner = ce.owner_user_id ? users.find((u) => u.id === ce.owner_user_id) : null;
       const canDelete =
         !isReadOnly &&
-        ((ce.entry_type === 'school_event' || ce.entry_type === 'holiday')
+        (ce.entry_type === 'school_event' || ce.entry_type === 'holiday'
           ? isAdmin
           : ce.owner_user_id === currentUser.id);
 
@@ -211,7 +229,7 @@ export default function TimelinePage() {
         id: `ce-${ce.id}`,
         kind: ce.entry_type,
         title: ce.title,
-        subtitle: `${owner ? `${owner.first_name} ${owner.last_name} - ` : ''}${formatShortDate(sMs)}${ce.end_date ? ` to ${formatShortDate(eMs)}` : ''}`,
+        subtitle: `${owner ? `${owner.first_name} ${owner.last_name} • ` : ''}${formatShortDate(sMs)}${ce.end_date ? ` to ${formatShortDate(eMs)}` : ''}`,
         status: ce.entry_type.replace('_', ' ').toUpperCase(),
         startMs: sMs,
         endMs: Math.max(eMs + 86400000, sMs + 86400000),
@@ -272,7 +290,21 @@ export default function TimelinePage() {
       rangeEnd: padEnd,
       months: monthTicks,
     };
-  }, [activeTerm, objectives, deliverables, tasks, events, committees, calendarEntries, userBirthdays, users, currentUser.id, isAdmin, isReadOnly, nowMs]);
+  }, [
+    activeTerm,
+    objectives,
+    deliverables,
+    tasks,
+    events,
+    committees,
+    calendarEntries,
+    userBirthdays,
+    users,
+    currentUser.id,
+    isAdmin,
+    isReadOnly,
+    nowMs,
+  ]);
 
   const filtered = rows.filter((r) => {
     if (filter === 'all') return true;
@@ -283,6 +315,7 @@ export default function TimelinePage() {
 
   const totalSpan = Math.max(rangeEnd - rangeStart, 1);
   const todayPct = Math.max(0, Math.min(100, ((nowMs - rangeStart) / totalSpan) * 100));
+  const eyebrowDate = formatEyebrowDate(new Date(nowMs));
 
   const kindIcon = (kind: TimelineRow['kind']) => {
     if (kind === 'objective') return <Target className="h-3.5 w-3.5 shrink-0 text-[var(--primary)]" />;
@@ -295,23 +328,55 @@ export default function TimelinePage() {
     return <Cake className="h-3.5 w-3.5 shrink-0 text-emerald-500" />;
   };
 
+  const fadeUp = (delay = 0) =>
+    shouldReduceMotion
+      ? {}
+      : {
+          initial: { opacity: 0, y: 8 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.2, delay, ease: 'easeOut' as const },
+        };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)]">
-            Term Timeline
-          </h1>
-          <p className="mt-0.5 text-sm text-[var(--muted)]">
-            Read-only Gantt view for {activeTerm.name} ({activeTerm.start_date} to {activeTerm.end_date})
+    <div className="space-y-8">
+      {/* Page Header — matches Dashboard */}
+      <motion.div
+        {...fadeUp(0)}
+        className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-color)] pb-5"
+      >
+        <div className="space-y-1.5">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-widest text-[var(--muted)]">
+            {eyebrowDate}
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-dot font-bold tracking-tight text-[var(--foreground)] sm:text-3xl">
+              Term Timeline
+            </h1>
+            <span className="rounded-[2px] border border-[var(--border-color)] bg-[var(--surface-muted)]/70 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+              GANTT
+            </span>
+          </div>
+          <p className="font-mono text-xs text-[var(--muted)]">
+            Read-only Gantt view for {activeTerm.name} ({activeTerm.start_date} to{' '}
+            {activeTerm.end_date}).
           </p>
         </div>
+      </motion.div>
 
-        {/* Filter Pill Tabs */}
+      {/* Filter Bar */}
+      <motion.section {...fadeUp(0.04)} aria-label="Timeline filters" className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+            Scope Filter
+          </h2>
+          <span className="font-mono text-[11px] text-[var(--muted)]">
+            {filtered.length} entries
+          </span>
+        </div>
         <div
           role="group"
           aria-label="Filter timeline items"
-          className="inline-flex flex-wrap items-center rounded-full border border-[var(--border-color)] bg-[var(--surface)] p-1"
+          className="glass-panel flex flex-wrap items-center gap-1 rounded-[2px] border border-[var(--border-color)] p-1.5"
         >
           {(
             [
@@ -333,33 +398,23 @@ export default function TimelinePage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(tab.id)}
-                className={`relative z-10 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-[2px] border px-2.5 py-1 font-mono text-[11px] font-medium transition-colors ${
                   active
-                    ? 'text-[var(--accent-foreground)]'
-                    : 'text-[var(--muted)] hover:text-[var(--foreground)]'
+                    ? 'border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--foreground)]'
+                    : 'border-transparent text-[var(--muted)] hover:border-[var(--border-color)] hover:bg-[var(--surface-muted)]/40 hover:text-[var(--foreground)]'
                 }`}
               >
-                {active && (
-                  <motion.span
-                    layoutId="timeline-filter-pill"
-                    transition={
-                      shouldReduceMotion
-                        ? { duration: 0 }
-                        : { type: 'spring', stiffness: 420, damping: 32 }
-                    }
-                    className="absolute inset-0 -z-10 rounded-full bg-[var(--accent)]"
-                  />
-                )}
                 {tab.label}
               </button>
             );
           })}
         </div>
-      </div>
+      </motion.section>
 
       {/* Add Calendar Entry Form */}
       {!isReadOnly && currentUser.id && (
-        <form
+        <motion.form
+          {...fadeUp(0.08)}
           onSubmit={async (e) => {
             e.preventDefault();
             if (!entryTitle.trim() || !entryStart) return;
@@ -378,13 +433,13 @@ export default function TimelinePage() {
               setEntryEnd('');
             }
           }}
-          className="grid grid-cols-1 gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] p-3 sm:grid-cols-5"
+          className="glass-panel grid grid-cols-1 gap-2 rounded-[2px] border border-[var(--border-color)] p-3 sm:grid-cols-5"
         >
           <select
             aria-label="Calendar entry type"
             value={effectiveEntryType}
             onChange={(e) => setEntryType(e.target.value as CalendarEntryType)}
-            className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs text-[var(--foreground)]"
+            className="rounded-[2px] border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 font-mono text-xs text-[var(--foreground)]"
           >
             {isAdmin && (
               <>
@@ -400,8 +455,8 @@ export default function TimelinePage() {
             required
             value={entryTitle}
             onChange={(e) => setEntryTitle(e.target.value)}
-            placeholder="Title (e.g. Midterm Exam)"
-            className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-3 py-1.5 text-xs text-[var(--foreground)]"
+            placeholder="# Title (e.g. Midterm Exam)..."
+            className="rounded-[2px] border border-[var(--border-color)] bg-[var(--surface-muted)] px-3 py-1.5 font-mono text-xs text-[var(--foreground)] placeholder:text-[var(--muted)]"
           />
           <input
             type="date"
@@ -409,187 +464,196 @@ export default function TimelinePage() {
             aria-label="Start date"
             value={entryStart}
             onChange={(e) => setEntryStart(e.target.value)}
-            className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs text-[var(--foreground)]"
+            className="rounded-[2px] border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 font-mono text-xs text-[var(--foreground)]"
           />
           <input
             type="date"
             aria-label="End date (optional)"
             value={entryEnd}
             onChange={(e) => setEntryEnd(e.target.value)}
-            className="rounded-lg border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 text-xs text-[var(--foreground)]"
+            className="rounded-[2px] border border-[var(--border-color)] bg-[var(--surface-muted)] px-2.5 py-1.5 font-mono text-xs text-[var(--foreground)]"
           />
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-foreground)] hover:opacity-90"
+            className="inline-flex items-center justify-center gap-1.5 rounded-[2px] bg-[var(--accent)] px-3 py-1.5 font-mono text-xs font-semibold text-[var(--accent-foreground)] transition-opacity hover:opacity-90"
           >
             <Plus className="h-3.5 w-3.5" /> Add Entry
           </button>
           {entryError && (
-            <p className="sm:col-span-5 text-xs text-red-600">{entryError}</p>
+            <p className="font-mono text-xs text-red-600 sm:col-span-5">{entryError}</p>
           )}
-        </form>
+        </motion.form>
       )}
 
       {/* Gantt Chart Container */}
-      <div className="overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--surface)] shadow-xs">
-        <div className="overflow-x-auto">
-          <div className="min-w-[640px] sm:min-w-[780px]">
-            {/* Month Scale Header */}
-            <div className="grid grid-cols-[150px_1fr] border-b border-[var(--border-color)] bg-[var(--surface-muted)]/60 sm:grid-cols-[260px_1fr]">
-              <div className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
-                Item ({filtered.length})
-              </div>
-              <div className="relative h-10">
-                {months.map((m, idx) => (
+      <motion.section {...fadeUp(0.12)} className="space-y-2.5">
+        <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-2">
+          <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--foreground)]">
+            Schedule Matrix
+          </h2>
+          <span className="font-mono text-[11px] text-[var(--muted)]">
+            {activeTerm.short_code}
+          </span>
+        </div>
+
+        <div className="glass-panel overflow-hidden rounded-[2px] border border-[var(--border-color)]">
+          <div className="overflow-x-auto">
+            <div className="min-w-[780px]">
+              {/* Month Scale Header */}
+              <div className="grid grid-cols-[260px_1fr] border-b border-[var(--border-color)] bg-[var(--surface-muted)]/60">
+                <div className="px-4 py-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--muted)]">
+                  Item ({filtered.length})
+                </div>
+                <div className="relative h-10">
+                  {months.map((m, idx) => (
+                    <div
+                      key={`${m.label}-${idx}`}
+                      style={{ left: `${m.pct}%` }}
+                      className="absolute inset-y-0 flex items-center border-l border-[var(--border-color)] pl-1.5 font-mono text-[10px] font-semibold text-[var(--muted)]"
+                    >
+                      {m.label}
+                    </div>
+                  ))}
+                  {/* Today Marker */}
                   <div
-                    key={`${m.label}-${idx}`}
-                    style={{ left: `${m.pct}%` }}
-                    className="absolute inset-y-0 flex items-center whitespace-nowrap border-l border-[var(--border-color)] pl-1.5 font-mono text-[10px] font-semibold text-[var(--muted)]"
+                    style={{ left: `${todayPct}%` }}
+                    className="pointer-events-none absolute top-1 z-20 -translate-x-1/2 rounded-[2px] border border-red-300/60 bg-red-600 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wider text-white"
                   >
-                    {m.label}
+                    TODAY
                   </div>
-                ))}
-                {/* Today Pill Marker */}
-                <div
-                  style={{ left: `${todayPct}%` }}
-                  className="pointer-events-none absolute top-1 z-20 -translate-x-1/2 rounded-full bg-red-600 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white"
-                >
-                  TODAY
                 </div>
               </div>
-            </div>
 
-            {/* Rows */}
-            {filtered.length === 0 ? (
-              <p className="p-8 text-center text-sm text-[var(--muted)]">
-                No items found for this filter in {activeTerm.name}.
-              </p>
-            ) : (
-              <div className="divide-y divide-[var(--border-color)]">
-                {filtered.map((row, idx) => {
-                  const leftPct = Math.max(0, ((row.startMs - rangeStart) / totalSpan) * 100);
-                  const rawWidthPct = ((row.endMs - row.startMs) / totalSpan) * 100;
-                  const widthPct = Math.max(2, Math.min(100 - leftPct, rawWidthPct));
+              {/* Rows */}
+              {filtered.length === 0 ? (
+                <p className="p-8 text-center font-mono text-xs text-[var(--muted)]">
+                  No items found for this filter in {activeTerm.name}.
+                </p>
+              ) : (
+                <div className="divide-y divide-[var(--border-color)]">
+                  {filtered.map((row, idx) => {
+                    const leftPct = Math.max(0, ((row.startMs - rangeStart) / totalSpan) * 100);
+                    const rawWidthPct = ((row.endMs - row.startMs) / totalSpan) * 100;
+                    const widthPct = Math.max(2, Math.min(100 - leftPct, rawWidthPct));
 
-                  return (
-                    <motion.div
-                      key={row.id}
-                      initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={
-                        shouldReduceMotion
-                          ? { duration: 0 }
-                          : { duration: 0.2, delay: Math.min(idx * 0.025, 0.25) }
-                      }
-                      className="grid grid-cols-[150px_1fr] items-center hover:bg-[var(--surface-muted)]/40 sm:grid-cols-[260px_1fr]"
-                    >
-                      <div className="flex min-w-0 items-center justify-between gap-2 px-4 py-3">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            {kindIcon(row.kind)}
-                            <span className="truncate text-xs font-semibold text-[var(--foreground)]">
-                              {row.title}
-                            </span>
+                    return (
+                      <motion.div
+                        key={row.id}
+                        initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={
+                          shouldReduceMotion
+                            ? { duration: 0 }
+                            : { duration: 0.18, delay: Math.min(idx * 0.02, 0.2) }
+                        }
+                        className="grid grid-cols-[260px_1fr] items-center transition-colors hover:bg-[var(--surface-muted)]/40"
+                      >
+                        <div className="flex min-w-0 items-center justify-between gap-2 border-r border-[var(--border-color)] px-4 py-3">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              {kindIcon(row.kind)}
+                              <span className="truncate text-xs font-semibold text-[var(--foreground)]">
+                                {row.title}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate font-mono text-[10px] text-[var(--muted)]">
+                              {row.subtitle}
+                            </p>
                           </div>
-                          <p className="mt-0.5 truncate text-[11px] text-[var(--muted)]">
-                            {row.subtitle}
-                          </p>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {row.deleteEntryId && (
+                              <button
+                                type="button"
+                                aria-label={`Delete ${row.title}`}
+                                onClick={() => void deleteCalendarEntry(row.deleteEntryId!)}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-[2px] border border-transparent text-[var(--muted)] transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            {row.href && (
+                              <Link
+                                href={row.href}
+                                aria-label={`Open ${row.title}`}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-[2px] border border-transparent text-[var(--muted)] transition-colors hover:border-[var(--border-color)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+                              >
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </Link>
+                            )}
+                          </div>
                         </div>
-                        {row.deleteEntryId && (
-                          <button
-                            type="button"
-                            aria-label={`Delete ${row.title}`}
-                            onClick={() => void deleteCalendarEntry(row.deleteEntryId!)}
-                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                        {row.href && (
-                          <Link
-                            href={row.href}
-                            aria-label={`Open ${row.title}`}
-                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
-                          >
-                            <ArrowRight className="h-3.5 w-3.5" />
-                          </Link>
-                        )}
-                      </div>
 
-                      <div className="relative h-12 px-1">
-                        {/* Vertical Month Lines */}
-                        {months.map((m, mIdx) => (
+                        <div className="relative h-12 px-1">
+                          {/* Vertical Month Lines */}
+                          {months.map((m, mIdx) => (
+                            <div
+                              key={mIdx}
+                              style={{ left: `${m.pct}%` }}
+                              className="pointer-events-none absolute inset-y-0 border-l border-[var(--border-color)]/60"
+                            />
+                          ))}
+
+                          {/* Vertical Today Marker Line */}
                           <div
-                            key={mIdx}
-                            style={{ left: `${m.pct}%` }}
-                            className="pointer-events-none absolute inset-y-0 border-l border-[var(--border-color)]/60"
+                            style={{ left: `${todayPct}%` }}
+                            className="pointer-events-none absolute inset-y-0 z-10 w-px bg-red-500/80"
                           />
-                        ))}
 
-                        {/* Vertical Today Marker Line */}
-                        <div
-                          style={{ left: `${todayPct}%` }}
-                          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-red-500/80"
-                        />
-
-                        {/* Bar */}
-                        <motion.div
-                          title={`${row.title} (${formatShortDate(row.startMs)} - ${formatShortDate(row.endMs)})`}
-                          initial={shouldReduceMotion ? false : { scaleX: 0, opacity: 0.4 }}
-                          animate={{ scaleX: 1, opacity: 1 }}
-                          transition={
-                            shouldReduceMotion
-                              ? { duration: 0 }
-                              : { duration: 0.45, delay: Math.min(idx * 0.02, 0.2), ease: 'easeOut' }
-                          }
-                          style={{
-                            left: `${leftPct}%`,
-                            width: `${widthPct}%`,
-                            transformOrigin: 'left center',
-                          }}
-                          className={`absolute top-1/2 flex h-6 -translate-y-1/2 items-center overflow-hidden rounded-full px-2 text-[10px] font-semibold text-white shadow-xs ${row.barClass}`}
-                        >
-                          {widthPct >= 7 ? (
+                          {/* Bar */}
+                          <motion.div
+                            title={`${row.title} (${formatShortDate(row.startMs)} - ${formatShortDate(row.endMs)})`}
+                            initial={shouldReduceMotion ? false : { scaleX: 0, opacity: 0.4 }}
+                            animate={{ scaleX: 1, opacity: 1 }}
+                            transition={
+                              shouldReduceMotion
+                                ? { duration: 0 }
+                                : { duration: 0.4, delay: Math.min(idx * 0.015, 0.2), ease: 'easeOut' }
+                            }
+                            style={{
+                              left: `${leftPct}%`,
+                              width: `${widthPct}%`,
+                              transformOrigin: 'left center',
+                            }}
+                            className={`absolute top-1/2 flex h-6 -translate-y-1/2 items-center overflow-hidden rounded-[2px] border border-white/15 px-2 font-mono text-[10px] font-semibold uppercase tracking-wide text-white ${row.barClass}`}
+                          >
                             <span className="truncate">{row.status}</span>
-                          ) : (
-                            <span className="sr-only">{row.status}</span>
-                          )}
-                        </motion.div>
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </div>
-            )}
+                          </motion.div>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      </motion.section>
 
       {/* Legend */}
-      <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--muted)]">
+      <div className="flex flex-wrap items-center gap-4 border-t border-[var(--border-color)] pt-4 font-mono text-[11px] text-[var(--muted)]">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[var(--primary)]" /> Objective
+          <span className="h-2.5 w-2.5 rounded-[1px] bg-[var(--primary)]" /> Objective
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-blue-500" /> Org Event
+          <span className="h-2.5 w-2.5 rounded-[1px] bg-blue-500" /> Org Event
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" /> School Event
+          <span className="h-2.5 w-2.5 rounded-[1px] bg-indigo-500" /> School Event
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Exam
+          <span className="h-2.5 w-2.5 rounded-[1px] bg-amber-500" /> Exam
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-purple-500" /> Presentation
+          <span className="h-2.5 w-2.5 rounded-[1px] bg-purple-500" /> Presentation
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Holiday
+          <span className="h-2.5 w-2.5 rounded-[1px] bg-rose-500" /> Holiday
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Birthday
+          <span className="h-2.5 w-2.5 rounded-[1px] bg-emerald-500" /> Birthday
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-0.5 bg-red-500" /> Today
+          <span className="h-3 w-px bg-red-500" /> Today
         </span>
       </div>
     </div>
