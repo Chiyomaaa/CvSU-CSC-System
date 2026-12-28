@@ -1,6 +1,24 @@
-import Link from 'next/link';
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 export function AccessRestricted() {
+  const router = useRouter();
+  const [isNavigating, setIsNavigating] = useState(false);
+
+  const goToLogin = () => {
+    if (isNavigating) return;
+    setIsNavigating(true);
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      router.push('/admin/login');
+      return;
+    }
+
+    window.setTimeout(() => router.push('/admin/login'), 520);
+  };
+
   return (
     <main className="fixed inset-0 z-[100] flex min-h-screen flex-col overflow-y-auto bg-[#080b0f] px-5 text-slate-100">
       <header className="flex items-center justify-between border-b border-white/10 py-3 font-mono text-[10px] uppercase tracking-wide text-slate-400 sm:text-xs">
@@ -12,7 +30,16 @@ export function AccessRestricted() {
       </header>
 
       <section className="flex flex-1 flex-col items-center justify-center py-12 text-center">
-        <div className="relative mb-7 flex h-32 w-32 items-center justify-center text-sky-400">
+        <button
+          type="button"
+          aria-label="Go to admin login"
+          title="Go to admin login"
+          disabled={isNavigating}
+          onClick={goToLogin}
+          className={`relative mb-7 flex h-32 w-32 cursor-pointer items-center justify-center rounded-full text-sky-400 transition duration-500 ease-in-out focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-sky-400 motion-reduce:transition-none disabled:cursor-wait ${
+            isNavigating ? 'scale-[3] opacity-0' : 'hover:scale-105'
+          }`}
+        >
           <span className="absolute inset-2 rounded-full border border-sky-400/20" />
           <span className="absolute inset-5 rounded-full border border-sky-400/30" />
           <svg
@@ -30,27 +57,12 @@ export function AccessRestricted() {
           </svg>
           <span className="absolute left-0 top-1/2 h-px w-5 bg-sky-400/50" />
           <span className="absolute right-0 top-1/2 h-px w-5 bg-sky-400/50" />
-        </div>
+        </button>
 
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Access Restricted</h1>
         <p className="mt-2 max-w-md font-mono text-xs leading-relaxed text-slate-400 sm:text-sm">
           You must be an authorized Clique administrator to view this page.
         </p>
-
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link
-            href="/admin/login"
-            className="rounded-lg border border-slate-600 bg-slate-900/80 px-4 py-2 text-xs font-semibold transition-colors hover:border-sky-400/70 hover:bg-slate-800"
-          >
-            Go to Login
-          </Link>
-          <Link
-            href="/dashboard"
-            className="rounded-lg border border-slate-600 bg-slate-900/80 px-4 py-2 text-xs font-semibold transition-colors hover:border-sky-400/70 hover:bg-slate-800"
-          >
-            Back to Home
-          </Link>
-        </div>
       </section>
 
       <footer className="flex flex-wrap items-end justify-between gap-4 border-t border-white/10 py-4 font-mono text-[9px] uppercase tracking-wide text-slate-500 sm:text-[10px]">
