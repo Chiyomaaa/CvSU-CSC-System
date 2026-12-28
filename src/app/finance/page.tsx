@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import { ExternalLink, Plus, ShieldAlert } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
-import { TransactionType } from '@/lib/types';
+import { DataTable, type Column } from '@/components/data-table';
+import { FinanceLedgerEntry, TransactionType } from '@/lib/types';
 
 export default function FinancePage() {
   const {
@@ -62,6 +63,92 @@ export default function FinancePage() {
     setReceiptUrl('');
   };
 
+  const columns: Column<FinanceLedgerEntry>[] = [
+    {
+      key: 'type',
+      label: 'Type',
+      sortValue: (e) => e.transaction_type,
+      render: (e) => <span className="font-mono text-xs text-slate-700">{e.transaction_type}</span>,
+    },
+    {
+      key: 'description',
+      label: 'Description',
+      sortValue: (e) => e.description,
+      render: (e) => <span className="text-slate-900">{e.description}</span>,
+    },
+    {
+      key: 'amount',
+      label: 'Amount',
+      sortValue: (e) => e.amount,
+      render: (e) => (
+        <span className="font-mono font-semibold text-slate-900">
+          PHP {e.amount.toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: 'receipt',
+      label: 'Receipt',
+      render: (e) =>
+        e.receipt_url ? (
+          <a
+            href={e.receipt_url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
+          >
+            Receipt <ExternalLink className="h-3 w-3" />
+          </a>
+        ) : (
+          <span className="text-xs text-slate-400">None</span>
+        ),
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      sortValue: (e) => e.status,
+      render: (e) => (
+        <span
+          className={`rounded px-2 py-0.5 font-mono text-[11px] font-semibold ${
+            e.status === 'SETTLED'
+              ? 'bg-emerald-100 text-emerald-800'
+              : e.status === 'APPROVED'
+              ? 'bg-blue-100 text-blue-800'
+              : 'bg-amber-100 text-amber-800'
+          }`}
+        >
+          {e.status}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      render: (e) => (
+        <div className="flex flex-wrap gap-2 text-xs">
+          {isExec && e.status === 'PENDING' && (
+            <button
+              type="button"
+              onClick={() => advanceFinanceStatus(e.id, 'APPROVED')}
+              className="rounded bg-blue-600 px-2 py-1 font-semibold text-white hover:bg-blue-700"
+            >
+              Approve
+            </button>
+          )}
+          {isExec && e.status === 'APPROVED' && (
+            <button
+              type="button"
+              onClick={() => advanceFinanceStatus(e.id, 'SETTLED')}
+              className="rounded bg-emerald-600 px-2 py-1 font-semibold text-white hover:bg-emerald-700"
+            >
+              Audit & Settle
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div>
@@ -119,78 +206,16 @@ export default function FinancePage() {
         </form>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Type</th>
-              <th className="px-4 py-3">Description</th>
-              <th className="px-4 py-3">Amount</th>
-              <th className="px-4 py-3">Receipt</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {termEntries.map((entry) => (
-              <tr key={entry.id} className="hover:bg-slate-50">
-                <td className="px-4 py-3 font-mono text-xs text-slate-700">{entry.transaction_type}</td>
-                <td className="px-4 py-3 text-slate-900">{entry.description}</td>
-                <td className="px-4 py-3 font-mono font-semibold text-slate-900">
-                  PHP {entry.amount.toLocaleString()}
-                </td>
-                <td className="px-4 py-3 text-xs">
-                  {entry.receipt_url ? (
-                    <a
-                      href={entry.receipt_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-blue-600 hover:underline"
-                    >
-                      Receipt <ExternalLink className="h-3 w-3" />
-                    </a>
-                  ) : (
-                    <span className="text-slate-400">None</span>
-                  )}
-                </td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`rounded px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                      entry.status === 'SETTLED'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : entry.status === 'APPROVED'
-                        ? 'bg-blue-100 text-blue-800'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {entry.status}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-xs space-x-2">
-                  {isExec && entry.status === 'PENDING' && (
-                    <button
-                      type="button"
-                      onClick={() => advanceFinanceStatus(entry.id, 'APPROVED')}
-                      className="rounded bg-blue-600 px-2 py-1 font-semibold text-white hover:bg-blue-700"
-                    >
-                      Approve
-                    </button>
-                  )}
-                  {isExec && entry.status === 'APPROVED' && (
-                    <button
-                      type="button"
-                      onClick={() => advanceFinanceStatus(entry.id, 'SETTLED')}
-                      className="rounded bg-emerald-600 px-2 py-1 font-semibold text-white hover:bg-emerald-700"
-                    >
-                      Audit & Settle
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={termEntries}
+        columns={columns}
+        searchPlaceholder="Search ledger..."
+        searchFilter={(e, q) =>
+          e.description.toLowerCase().includes(q) ||
+          e.transaction_type.toLowerCase().includes(q) ||
+          e.status.toLowerCase().includes(q)
+        }
+      />
     </div>
   );
 }

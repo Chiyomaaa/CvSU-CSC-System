@@ -4,6 +4,7 @@ import {
   AcademicTerm,
   AssetCustodyLog,
   AuditLogEntry,
+  CalendarEntry,
   Committee,
   Deliverable,
   EventAttendance,
@@ -17,6 +18,7 @@ import {
   TermObjective,
   TermRoleAssignment,
   User,
+  UserBirthday,
 } from '@/lib/types';
 
 export interface WorkspaceData {
@@ -38,6 +40,8 @@ export interface WorkspaceData {
   auditLogs: AuditLogEntry[];
   notifications: NotificationItem[];
   wikiPages: { id: string; slug: string; title: string }[];
+  calendarEntries: CalendarEntry[];
+  userBirthdays: UserBirthday[];
   privacyAcknowledged: boolean | null;
   errors: string[];
 }
@@ -61,6 +65,8 @@ export const EMPTY_WORKSPACE_DATA: WorkspaceData = {
   auditLogs: [],
   notifications: [],
   wikiPages: [],
+  calendarEntries: [],
+  userBirthdays: [],
   privacyAcknowledged: null,
   errors: [],
 };
@@ -110,6 +116,8 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
     auditRes,
     notifRes,
     wikiRes,
+    calendarRes,
+    birthdaysRes,
   ] = await Promise.all([
     supabase.from('academic_terms').select('*').order('start_date', { ascending: false }),
     supabase.from('users').select('*').eq('is_active', true),
@@ -128,6 +136,8 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
     supabase.from('immutable_audit_log').select('*').order('id', { ascending: false }).limit(100),
     supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(30),
     supabase.from('wiki_pages').select('id, slug, title').order('title'),
+    supabase.from('calendar_entries').select('*').order('start_date'),
+    supabase.from('user_birthdays').select('*'),
   ]);
 
   recordError('academic_terms', termsRes.error);
@@ -147,6 +157,8 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
   recordError('immutable_audit_log', auditRes.error);
   recordError('notifications', notifRes.error);
   recordError('wiki_pages', wikiRes.error);
+  recordError('calendar_entries', calendarRes.error);
+  recordError('user_birthdays', birthdaysRes.error);
 
   const users = (usersRes.data ?? []) as User[];
   const currentUser = authUser
@@ -190,6 +202,8 @@ export async function fetchWorkspaceData(): Promise<WorkspaceData> {
     auditLogs: (auditRes.data ?? []) as AuditLogEntry[],
     notifications: (notifRes.data ?? []) as NotificationItem[],
     wikiPages: (wikiRes.data ?? []) as { id: string; slug: string; title: string }[],
+    calendarEntries: (calendarRes.data ?? []) as CalendarEntry[],
+    userBirthdays: (birthdaysRes.data ?? []) as UserBirthday[],
     privacyAcknowledged,
     errors,
   };

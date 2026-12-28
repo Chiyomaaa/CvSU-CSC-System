@@ -278,6 +278,19 @@ body {
   overflow-x: hidden;
 }
 
+/* Sumi-e spreading ink view transition driven by ThemeToggle */
+html.csc-ink-transitioning::view-transition-old(root),
+html.csc-ink-transitioning::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html.csc-ink-transitioning::view-transition-new(root) {
+  mask: url(#csc-sumi-mask);
+  -webkit-mask: url(#csc-sumi-mask);
+}
+
+/* Print (UI-12): black on white, no chrome, sensible breaks. */
 @media print {
   body {
     background: #ffffff !important;

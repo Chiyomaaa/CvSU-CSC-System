@@ -177,6 +177,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     currentProfile === 'FINANCE_STAFF' ||
     currentProfile === 'STEWARD';
   const canViewAudit = currentProfile === 'EXEC_BOARD' || currentProfile === 'STEWARD';
+  const canViewSecretariat =
+    currentProfile === 'EXEC_BOARD' ||
+    currentProfile === 'SECRETARIAT' ||
+    currentProfile === 'STEWARD';
+  const canViewGrievances =
+    currentProfile === 'EXEC_BOARD' ||
+    currentProfile === 'AFFAIRS_STAFF' ||
+    currentProfile === 'STEWARD';
+  const visibleCommittees =
+    canViewAudit
+      ? committees
+      : currentAssignment?.committee_id
+        ? committees.filter((c) => c.id === currentAssignment.committee_id)
+        : [];
 
 const navLinkClass = (href: string) => {
     const active = pathname === href || pathname.startsWith(href + '/');
@@ -729,7 +743,7 @@ const navLinkClass = (href: string) => {
             </div>
           </div>
         </header>
-
+        
         {viewAs && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 font-mono text-xs text-amber-800 sm:px-6 print:hidden">
             <span>
@@ -750,6 +764,155 @@ const navLinkClass = (href: string) => {
             {workspaceErrors.join(' • ')}
           </div>
         )}
+=======
+          {/* ALWAYS VISIBLE */}
+          <nav data-tour="sidebar-main" className="space-y-1">
+            <Link href="/dashboard" className={navLinkClass('/dashboard')}>
+              <LayoutDashboard className="h-4 w-4" /> Dashboard
+            </Link>
+            <Link href="/timeline" className={navLinkClass('/timeline')}>
+              <GanttChart className="h-4 w-4" /> Timeline
+            </Link>
+            <Link href="/team" className={navLinkClass('/team')}>
+              <Users className="h-4 w-4" /> Team Workload
+            </Link>
+            <Link href="/events" className={navLinkClass('/events')}>
+              <Calendar className="h-4 w-4" /> Events
+            </Link>
+            <Link href="/roster" className={navLinkClass('/roster')}>
+              <Users className="h-4 w-4" /> Member Roster
+            </Link>
+          </nav>
+
+          {/* COMMITTEES (collapsible) */}
+          {visibleCommittees.length > 0 && (
+            <div data-tour="sidebar-committees" className="border-t border-[var(--border-color)] pt-3">
+              <button
+                type="button"
+                onClick={() => toggleGroup('committees')}
+                aria-expanded={isGroupOpen('committees')}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+              >
+                <span>Committees</span>
+                {isGroupOpen('committees') ? (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+              {isGroupOpen('committees') && (
+                <nav className="mt-1.5 space-y-0.5">
+                  {visibleCommittees.map((c) => (
+                    <Link
+                      key={c.id}
+                      href={`/committees/${c.slug}`}
+                      className={navLinkClass(`/committees/${c.slug}`)}
+                    >
+                      <CheckSquare className="h-3.5 w-3.5" />
+                      <span className="truncate">{c.name}</span>
+                    </Link>
+                  ))}
+                </nav>
+              )}
+            </div>
+          )}
+
+          {/* GOVERNANCE (collapsible) */}
+          {currentProfile !== 'NO_ACCESS' && (
+            <div className="border-t border-[var(--border-color)] pt-3">
+              <button
+                type="button"
+                onClick={() => toggleGroup('governance')}
+                aria-expanded={isGroupOpen('governance')}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+              >
+                <span>Governance</span>
+                {isGroupOpen('governance') ? (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+              {isGroupOpen('governance') && (
+                <nav className="mt-1.5 space-y-1">
+                  {canViewFinance && (
+                    <>
+                      <Link href="/finance" className={navLinkClass('/finance')}>
+                        <DollarSign className="h-4 w-4" /> Finance Ledger
+                      </Link>
+                      <Link href="/property" className={navLinkClass('/property')}>
+                        <Package className="h-4 w-4" /> Property & Assets
+                      </Link>
+                    </>
+                  )}
+                  {canViewSecretariat && (
+                    <>
+                      <Link href="/secretariat/minutes" className={navLinkClass('/secretariat/minutes')}>
+                        <ClipboardList className="h-4 w-4" /> Minutes & Motions
+                      </Link>
+                      <Link href="/secretariat/papers" className={navLinkClass('/secretariat/papers')}>
+                        <FileText className="h-4 w-4" /> Running Papers
+                      </Link>
+                      <Link href="/secretariat/attendance" className={navLinkClass('/secretariat/attendance')}>
+                        <Users className="h-4 w-4" /> Attendance Records
+                      </Link>
+                    </>
+                  )}
+                  <Link href="/bulletins" className={navLinkClass('/bulletins')}>
+                    <Bell className="h-4 w-4" /> Bulletins
+                  </Link>
+                  {canViewGrievances && (
+                    <Link href="/grievances" className={navLinkClass('/grievances')}>
+                      <ShieldAlert className="h-4 w-4" /> Grievances
+                    </Link>
+                  )}
+                  <Link href="/partners" className={navLinkClass('/partners')}>
+                    <Users className="h-4 w-4" /> Partners
+                  </Link>
+                  <Link href="/wiki" className={navLinkClass('/wiki')}>
+                    <BookOpen className="h-4 w-4" /> Org Notes & Wiki
+                  </Link>
+                  {canViewAudit && (
+                    <Link href="/audit" className={navLinkClass('/audit')}>
+                      <History className="h-4 w-4" /> Immutable Audit Log
+                    </Link>
+                  )}
+                </nav>
+              )}
+            </div>
+          )}
+
+          {/* ADMIN (collapsible) */}
+          {canViewAudit && (
+            <div className="border-t border-[var(--border-color)] pt-3">
+              <button
+                type="button"
+                onClick={() => toggleGroup('admin')}
+                aria-expanded={isGroupOpen('admin')}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]"
+              >
+                <span>Admin</span>
+                {isGroupOpen('admin') ? (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+              {isGroupOpen('admin') && (
+                <nav className="mt-1.5 space-y-1">
+                  <Link href="/admin/terms" className={navLinkClass('/admin/terms')}>
+                    <Settings className="h-4 w-4" /> Term Administration
+                  </Link>
+                  <Link href="/admin/officers" className={navLinkClass('/admin/officers')}>
+                    <Users className="h-4 w-4" /> Add Officer
+                  </Link>
+                  <Link href="/admin/login-failures" className={navLinkClass('/admin/login-failures')}>
+                    <ShieldAlert className="h-4 w-4" /> Login Diagnostics
+                  </Link>
+                </nav>
+              )}
+            </div>
+          )}
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
           {children}

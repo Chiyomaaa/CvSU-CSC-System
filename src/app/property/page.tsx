@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import { PackageCheck, RotateCcw } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
+import { DataTable, type Column } from '@/components/data-table';
+import type { OrgAsset } from '@/lib/types';
 
 export default function PropertyPage() {
   const { orgAssets, custodyLogs, users, events, currentProfile, isReadOnly, checkoutAsset, returnAsset } = useCsc();
@@ -26,6 +28,45 @@ export default function PropertyPage() {
       conditionOut
     );
   };
+
+  const assetColumns: Column<OrgAsset>[] = [
+    {
+      key: 'asset_tag',
+      label: 'Asset Tag',
+      sortValue: (a) => a.asset_tag,
+      render: (a) => <span className="font-mono text-xs text-slate-700">{a.asset_tag}</span>,
+    },
+    {
+      key: 'name',
+      label: 'Item Name',
+      sortValue: (a) => a.name,
+      render: (a) => <span className="font-medium text-slate-900">{a.name}</span>,
+    },
+    {
+      key: 'category',
+      label: 'Category',
+      sortValue: (a) => a.category,
+      render: (a) => <span className="text-slate-600">{a.category}</span>,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      sortValue: (a) => a.current_status,
+      render: (a) => (
+        <span
+          className={`rounded px-2 py-0.5 font-mono text-[11px] font-semibold ${
+            a.current_status === 'AVAILABLE'
+              ? 'bg-emerald-100 text-emerald-800'
+              : a.current_status === 'CHECKED_OUT'
+              ? 'bg-amber-100 text-amber-800'
+              : 'bg-red-100 text-red-800'
+          }`}
+        >
+          {a.current_status}
+        </span>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -81,40 +122,17 @@ export default function PropertyPage() {
       )}
 
       {/* Asset Registry */}
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Asset Tag</th>
-              <th className="px-4 py-3">Item Name</th>
-              <th className="px-4 py-3">Category</th>
-              <th className="px-4 py-3">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {orgAssets.map((asset) => (
-              <tr key={asset.id} className="hover:bg-slate-50">
-                <td className="px-4 py-3 font-mono text-xs text-slate-700">{asset.asset_tag}</td>
-                <td className="px-4 py-3 font-medium text-slate-900">{asset.name}</td>
-                <td className="px-4 py-3 text-slate-600">{asset.category}</td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`rounded px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                      asset.current_status === 'AVAILABLE'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : asset.current_status === 'CHECKED_OUT'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-red-100 text-red-800'
-                    }`}
-                  >
-                    {asset.current_status}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        rows={orgAssets}
+        columns={assetColumns}
+        searchPlaceholder="Search assets..."
+        searchFilter={(a, q) =>
+          a.asset_tag.toLowerCase().includes(q) ||
+          a.name.toLowerCase().includes(q) ||
+          a.category.toLowerCase().includes(q) ||
+          a.current_status.toLowerCase().includes(q)
+        }
+      />
 
       {/* Custody Logs */}
       <div className="space-y-3">
