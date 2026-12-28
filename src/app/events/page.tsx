@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Calendar, CheckCircle2, FileCheck2, MapPin, Plus, ShieldAlert, XCircle } from 'lucide-react';
+import Link from 'next/link';
+import { Calendar, CheckCircle2, FileCheck2, MapPin, Plus, QrCode, ShieldAlert, XCircle } from 'lucide-react';
 import { useCsc } from '@/components/csc-provider';
 import { Dialog } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -154,24 +155,34 @@ export default function EventsPage() {
                 </p>
               </div>
 
-              {evt.status === 'DRAFT' && canCreate && (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleSchedule(evt.id)}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+              <div className="flex flex-wrap gap-2">
+                {evt.status !== 'CANCELLED' && (
+                  <Link
+                    href={`/checkin/${evt.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Transition to SCHEDULED
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCancelTarget({ id: evt.id, title: evt.title })}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
-                  >
-                    <XCircle className="h-3.5 w-3.5" /> Cancel
-                  </button>
-                </div>
-              )}
+                    <QrCode className="h-3.5 w-3.5" /> Open Check-In Page
+                  </Link>
+                )}
+                {evt.status === 'DRAFT' && canCreate && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleSchedule(evt.id)}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Transition to SCHEDULED
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCancelTarget({ id: evt.id, title: evt.title })}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                    >
+                      <XCircle className="h-3.5 w-3.5" /> Cancel
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
           );
         })}

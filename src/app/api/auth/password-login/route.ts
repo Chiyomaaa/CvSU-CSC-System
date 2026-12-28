@@ -86,6 +86,7 @@ export async function POST(request: Request) {
     cookieStore.set('csc_remember_me', '1', {
       httpOnly: true,
       sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
       path: '/',
       maxAge: THIRTY_DAYS_SECONDS,
     });
@@ -93,6 +94,7 @@ export async function POST(request: Request) {
     cookieStore.set('csc_remember_me', '0', {
       httpOnly: true,
       sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
       path: '/',
     });
   }

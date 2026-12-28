@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ThemeToggle } from '@/components/theme-toggle';
 
 const TOKEN_WINDOW_SECONDS = 60;
 
@@ -11,7 +10,8 @@ export default function EventCheckinPage() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const shouldReduceMotion = useReducedMotion();
-  const token = searchParams.get('token') ?? '';
+  const urlToken = searchParams.get('token') ?? '';
+  const [token, setToken] = useState(urlToken);
 
   const [studentNumber, setStudentNumber] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
@@ -20,12 +20,64 @@ export default function EventCheckinPage() {
   const [secondsLeft, setSecondsLeft] = useState(TOKEN_WINDOW_SECONDS);
 
   useEffect(() => {
+    setToken(urlToken);
+  }, [urlToken]);
+
+  useEffect(() => {
+    if (ok || urlToken) return;
+    let active = true;
+
+    const fetchToken = async () => {
+      try {
+        const res = await fetch(`/api/events/${params.id}/qr-token`);
+        if (!res.ok) return;
+        const data = (await res.json()) as { token?: string; expiresInSeconds?: number };
+        if (active && data.token) {
+          setToken(data.token);
+          if (typeof data.expiresInSeconds === 'number') {
+            setSecondsLeft(data.expiresInSeconds);
+          }
+        }
+      } catch {
+        // Leave token empty; server will reject on submit.
+      }
+    };
+
+    void fetchToken();
+    const refreshId = setInterval(() => {
+      void fetchToken();
+    }, 30_000);
+
+    return () => {
+      active = false;
+      clearInterval(refreshId);
+    };
+  }, [ok, params.id, urlToken]);
+
+  useEffect(() => {
     if (ok) return;
-    const id = setInterval(() => {
-      setSecondsLeft((prev) => (prev <= 1 ? TOKEN_WINDOW_SECONDS : prev - 1));
-    }, 1000);
+    let lastSlot = Math.floor(Date.now() / 60000);
+
+    const tick = () => {
+      const now = Date.now();
+      const slot = Math.floor(now / 60000);
+      setSecondsLeft(60 - (Math.floor(now / 1000) % 60));
+
+      if (slot !== lastSlot && !urlToken) {
+        lastSlot = slot;
+        void fetch(`/api/events/${params.id}/qr-token`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data: { token?: string } | null) => {
+            if (data?.token) setToken(data.token);
+          })
+          .catch(() => {});
+      }
+    };
+
+    tick();
+    const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [ok]);
+  }, [ok, params.id, urlToken]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,9 +111,6 @@ export default function EventCheckinPage() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-[var(--background)] p-4">
-      <div className="absolute top-4 right-4">
-        <ThemeToggle />
-      </div>
 
       <motion.div
         initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}

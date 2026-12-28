@@ -2,14 +2,20 @@
 
 import React, { useState } from 'react';
 import { Lock, ShieldAlert } from 'lucide-react';
+import { AccessRestricted } from '@/components/access-restricted';
 import { useCsc } from '@/components/csc-provider';
 
 export default function TermAdminPage() {
-  const { activeTerm, currentProfile, isReadOnly, freezeActiveTerm } = useCsc();
+  const { activeTerm, currentProfile, loading, isReadOnly, freezeActiveTerm } = useCsc();
   const [blockers, setBlockers] = useState<string[]>([]);
   const [frozenSuccess, setFrozenSuccess] = useState(false);
 
   const isSteward = currentProfile === 'STEWARD';
+  const canView = currentProfile === 'EXEC_BOARD' || isSteward;
+
+  if (!loading && !canView) {
+    return <AccessRestricted />;
+  }
 
   const handleFreeze = async () => {
     const res = await freezeActiveTerm();

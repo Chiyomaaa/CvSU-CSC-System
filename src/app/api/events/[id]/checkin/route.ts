@@ -1,29 +1,8 @@
 import 'server-only';
-import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { isRateLimited, recordFailedAttempt } from '@/lib/rate-limit';
-
-function getQrSecret(): string {
-  return process.env.QR_CHECKIN_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || 'dev-qr-secret';
-}
-
-function verifyQrToken(eventId: string, token: string): boolean {
-  const [slotStr, sig] = token.split('.');
-  const slot = Number(slotStr);
-  if (!slotStr || !sig || Number.isNaN(slot)) return false;
-
-  const currentSlot = Math.floor(Date.now() / 60000);
-  if (Math.abs(currentSlot - slot) > 1) return false;
-
-  const expected = crypto
-    .createHmac('sha256', getQrSecret())
-    .update(`${eventId}:${slot}`)
-    .digest('hex')
-    .slice(0, 16);
-
-  return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
-}
+import { getQrSecret, verifyQrToken } from '@/lib/qr-token.mjs';
 
 export async function POST(
   request: Request,
@@ -50,7 +29,7 @@ export async function POST(
     );
   }
 
-  if (!sn || !/^[A-Za-z0-9-]+$/.test(sn) || /^TEST-/i.test(sn) || !token || !verifyQrToken(eventId, token)) {
+  if (!sn || !/^[A-Za-z0-9-]+$/.test(sn) || /^TEST-/i.test(sn) || !token || !verifyQrToken(eventId, token, getQrSecret())) {
     await recordFailedAttempt(rateKey);
     return NextResponse.json({ error: 'Invalid student number or expired QR check-in token.' }, { status: 400 });
   }
