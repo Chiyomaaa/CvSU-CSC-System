@@ -155,7 +155,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (
     pathname === '/admin' ||
-    pathname.startsWith('/login') ||
     pathname === '/admin/login' ||
     pathname.startsWith('/forgot-password') ||
     pathname.startsWith('/reset-password') ||
@@ -168,7 +167,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const handleSignOut = async () => {
     const supabase = createClient();
     if (supabase) await supabase.auth.signOut();
-    router.push('/login');
+    router.push('/admin/login');
     router.refresh();
   };
   const signedIn = privacyAcknowledged !== null;

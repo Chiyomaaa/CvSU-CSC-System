@@ -6,14 +6,14 @@ export async function GET(request: Request) {
   const code = searchParams.get('code');
 
   if (!code) {
-    return NextResponse.redirect(`${origin}/login?error=not_provisioned`);
+    return NextResponse.redirect(`${origin}/admin/login?error=not_provisioned`);
   }
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
   if (error || !data.user) {
-    return NextResponse.redirect(`${origin}/login?error=not_provisioned`);
+    return NextResponse.redirect(`${origin}/admin/login?error=not_provisioned`);
   }
 
   // Link verified auth user to public.users on first login
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
 
   if (!appUser || !appUser.is_active) {
     await supabase.auth.signOut();
-    return NextResponse.redirect(`${origin}/login?error=not_provisioned`);
+    return NextResponse.redirect(`${origin}/admin/login?error=not_provisioned`);
   }
 
   return NextResponse.redirect(`${origin}/dashboard`);

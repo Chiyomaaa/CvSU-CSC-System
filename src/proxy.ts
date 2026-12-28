@@ -42,7 +42,7 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const isPublicPath =
-    request.nextUrl.pathname.startsWith('/login') ||
+    request.nextUrl.pathname === '/' ||
     request.nextUrl.pathname === '/admin' ||
     request.nextUrl.pathname === '/admin/login' ||
     request.nextUrl.pathname.startsWith('/forgot-password') ||
@@ -55,7 +55,7 @@ export async function proxy(request: NextRequest) {
 
   if (!user && !isPublicPath) {
     const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = '/login';
+    loginUrl.pathname = '/admin/login';
     return NextResponse.redirect(loginUrl);
   }
 
@@ -88,7 +88,7 @@ export async function proxy(request: NextRequest) {
       if (isExpired) {
         await supabase.auth.signOut();
         const loginUrl = request.nextUrl.clone();
-        loginUrl.pathname = '/login';
+        loginUrl.pathname = '/admin/login';
         loginUrl.searchParams.set('error', 'temp_password_expired');
         return NextResponse.redirect(loginUrl);
       }
@@ -118,11 +118,6 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(confirmUrl);
     }
 
-    if (request.nextUrl.pathname === '/login') {
-      const dashUrl = request.nextUrl.clone();
-      dashUrl.pathname = '/dashboard';
-      return NextResponse.redirect(dashUrl);
-    }
   }
 
   return supabaseResponse;

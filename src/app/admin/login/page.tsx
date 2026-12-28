@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react';
 import { Instrument_Serif } from 'next/font/google';
-import LoginClient from '@/app/login/login-client';
+import LoginClient from '@/components/login-client';
 
 const instrumentSerif = Instrument_Serif({
   subsets: ['latin'],
